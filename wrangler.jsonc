@@ -1,0 +1,17 @@
+{
+  // Pigeon Park: the game page plus the room server, deployed together.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pigeon-park",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-10-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "observability": { "enabled": true }
+}
