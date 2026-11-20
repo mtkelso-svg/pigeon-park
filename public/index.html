@@ -141,6 +141,17 @@ fieldset.species legend{font-family:var(--display);font-weight:800;font-size:19p
 .plist i{width:16px;height:16px;border-radius:50%;display:block}
 .roommsg{margin:0;font-weight:700;font-size:13.5px;color:var(--pizza-deep);min-height:0}
 .roommsg:empty{display:none}
+.voicerow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding-top:4px;border-top:2px dashed #d6e6ea}
+.voicerow .vol{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px}
+.voicerow .vol input{width:120px;accent-color:var(--pizza)}
+.voicerow .foot{flex-basis:100%}
+#voiceBtn{position:relative;overflow:hidden}
+#voiceBtn.live{background:#e6f7ea;box-shadow:inset 0 0 0 2px #2fa651}
+#voiceBtn.live::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:calc(var(--lvl,0) * 100%);background:#2fa651;transition:width .08s}
+#voiceBtn.muted{background:#fbe9e7;color:#8e2a1f;box-shadow:inset 0 0 0 2px #c0392b}
+#voiceBtn.live{color:#1d5c2e}
+.plist .vs{font-size:12px;font-weight:700;color:var(--muted)}
+.plist .vs.talk{color:#2fa651}
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 #flockChip i{width:12px;height:12px;border-radius:50%;display:inline-block;margin-left:-3px;box-shadow:0 0 0 2px var(--paper)}
 @media (max-width:640px){.hud-tl{top:calc(56px + env(safe-area-inset-top,0px));max-width:calc(100vw - 150px)}#toast{top:calc(150px + env(safe-area-inset-top,0px));font-size:20px}.chip{font-size:13px;padding:5px 10px 5px 8px}body.touch #map{top:calc(56px + env(safe-area-inset-top,0px))}}
@@ -163,6 +174,7 @@ fieldset.species legend{font-family:var(--display);font-weight:800;font-size:19p
 </div>
 
 <div class="hud-tr">
+  <button class="btn" id="voiceBtn" type="button" hidden title="Voice chat (V)">Join voice</button>
   <button class="btn" id="soundBtn" type="button" aria-pressed="false">Sound on</button>
   <button class="btn" id="tuneBtn" type="button" aria-pressed="false">Flight feel</button>
   <button class="btn" id="helpBtn" type="button">Menu</button>
@@ -220,6 +232,12 @@ fieldset.species legend{font-family:var(--display);font-weight:800;font-size:19p
         <div class="roomcode"><span>Room code</span><b id="roomCode">----</b><span id="roomWorld"></span></div>
         <div class="linkrow"><input id="roomLink" readonly aria-label="Invite link"><button class="btn2" id="copyLink" type="button">Copy invite link</button></div>
         <ul class="plist" id="plist" aria-label="Birds in this room"></ul>
+        <div class="voicerow">
+          <button class="btn2" id="voiceMenuBtn" type="button">Join voice chat</button>
+          <label class="vol" for="voiceVol">Voice volume <input id="voiceVol" type="range" min="0" max="2" step="0.05" value="1"></label>
+          <label class="check" for="voiceProx"><input id="voiceProx" type="checkbox" checked> Voices fade with distance</label>
+          <p class="foot" id="voiceNote">Headphones stop the others hearing themselves echo. Press <kbd>V</kbd> to mute or unmute.</p>
+        </div>
       </div>
       <div id="roomActs" class="roomacts" hidden>
         <button class="btn2" id="createBtn" type="button">Create a room</button>
@@ -237,6 +255,7 @@ fieldset.species legend{font-family:var(--display);font-weight:800;font-size:19p
       <dt><kbd>E</kbd></dt><dd>Poop (or drop the stick you're carrying)</dd>
       <dt><kbd>B</kbd></dt><dd>Start your nest where you're standing (while carrying a stick)</dd>
       <dt><kbd>T</kbd> <kbd>M</kbd> <kbd>H</kbd></dt><dd>Flight feel, sound, this menu</dd>
+        <dt><kbd>V</kbd></dt><dd>Voice chat: join, then mute or unmute (in a room)</dd>
     </dl>
     <p class="touchnote touch-only">On a tablet or phone: the left circle steers, the orange button flaps, and the dark button poops. A nest button appears when you can build.</p>
     <label class="check" for="invert"><input id="invert" type="checkbox"> Invert up and down (airplane style)</label>
@@ -1630,6 +1649,7 @@ addEventListener("keydown",e=>{
   else if(e.code==="KeyB")tryStartNest();
   else if(e.code==="KeyH"||e.code==="Escape")openHelp();
   else if(e.code==="KeyM")toggleSound();
+  else if(e.code==="KeyV"&&NET)NET.voiceKey();
   else if(e.code==="KeyT")toggleTune();
 });
 addEventListener("keyup",e=>keys.delete(e.code));
@@ -1872,13 +1892,22 @@ $("#copyLink").addEventListener("click",()=>{const inp=$("#roomLink");const ok=(
   const fb=()=>{inp.focus();inp.select();setMsg("Select the link and copy it");};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(inp.value).then(ok,fb);else fb();});
 
-function nameTag(name,color){const cv=document.createElement("canvas");cv.width=256;cv.height=64;const c=cv.getContext("2d");
-  c.font="800 34px 'Baloo 2','Trebuchet MS',sans-serif";const w=Math.min(240,c.measureText(name).width+40);
-  c.fillStyle="rgba(255,250,240,.92)";c.beginPath();if(c.roundRect)c.roundRect(128-w/2,6,w,52,26);else c.rect(128-w/2,6,w,52);c.fill();
-  c.fillStyle=color;c.beginPath();c.arc(128-w/2+22,32,10,0,Math.PI*2);c.fill();
-  c.fillStyle="#1d2b36";c.textBaseline="middle";c.textAlign="left";c.fillText(name,128-w/2+38,34,w-46);
+function nameTag(name,color,vs){const cv=document.createElement("canvas");cv.width=256;cv.height=64;
   const tx=new THREE.CanvasTexture(cv);tx.minFilter=THREE.LinearFilter;
-  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:false,transparent:true,sizeAttenuation:false}));s.scale.set(0.24,0.06,1);s.renderOrder=999;scene.add(s);return s;}
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:false,transparent:true,sizeAttenuation:false}));s.scale.set(0.24,0.06,1);s.renderOrder=999;s.userData.cv=cv;
+  drawTag(s,name,color,vs||"");scene.add(s);return s;}
+// vs: "" no voice, "on" voice on, "talk" talking now, "mute" muted
+function drawTag(s,name,color,vs){const cv=s.userData.cv,c=cv.getContext("2d");c.clearRect(0,0,256,64);
+  c.font="800 34px 'Baloo 2','Trebuchet MS',sans-serif";const icon=vs?30:0;const w=Math.min(250,c.measureText(name).width+44+icon);const x0=128-w/2;
+  c.fillStyle="rgba(255,250,240,.92)";c.beginPath();if(c.roundRect)c.roundRect(x0,6,w,52,26);else c.rect(x0,6,w,52);c.fill();
+  if(vs==="talk"){c.lineWidth=5;c.strokeStyle="#2fa651";c.stroke();}
+  c.fillStyle=color;c.beginPath();c.arc(x0+22,32,10,0,Math.PI*2);c.fill();
+  c.fillStyle="#1d2b36";c.textBaseline="middle";c.textAlign="left";c.fillText(name,x0+38,34,w-50-icon);
+  if(vs){const ix=x0+w-26,iy=32;c.fillStyle=vs==="talk"?"#2fa651":vs==="mute"?"#c0392b":"#8a969e";
+    c.beginPath();if(c.roundRect)c.roundRect(ix-5,iy-14,10,18,5);else c.rect(ix-5,iy-14,10,18);c.fill();
+    c.lineWidth=3;c.strokeStyle=c.fillStyle;c.beginPath();c.arc(ix,iy-2,9,0.15*Math.PI,0.85*Math.PI);c.stroke();c.beginPath();c.moveTo(ix,iy+7);c.lineTo(ix,iy+13);c.stroke();
+    if(vs==="mute"){c.lineWidth=4;c.beginPath();c.moveTo(ix-11,iy-14);c.lineTo(ix+11,iy+12);c.stroke();}}
+  s.material.map.needsUpdate=true;s.userData.key=name+color+vs;}
 
 if(ROOM)NET=(()=>{
   const others=new Map();let ws=null,idleT=0,myId=0,joined=false,room=null,sendT=0,tries=0,lastSent="",flapSeq=0,closing=false,helloSent=false;
@@ -1890,19 +1919,24 @@ if(ROOM)NET=(()=>{
   document.querySelectorAll('input[name=world]').forEach(r=>{r.disabled=true;r.closest("label").style.opacity=r.checked?1:0.45;});
   function send(m){if(ws&&ws.readyState===1&&joined)ws.send(JSON.stringify(m));}
   function nestData(){return nest?{x:r2(nest.x),y:r2(nest.y),z:r2(nest.z),count:nest.count,eggs:(nest.eggs||[]).map(e=>({hatched:!!e.hatched,failed:!!e.failed,species:e.species}))}:null;}
-  function renderList(){const ul=$("#plist");ul.textContent="";const all=[{name:(myName||"Bird")+" (you)",color:myColor}].concat([...others.values()].map(o=>({name:o.name,color:o.color})));
-    for(const p of all){const li=document.createElement("li");const i=document.createElement("i");i.style.background=p.color;li.append(i,document.createTextNode(p.name));ul.appendChild(li);}
+  function vsOf(o){return !o.voice||!o.voice.on?"":o.voice.muted?"mute":o.speaking?"talk":"on";}
+  function vsLabel(v){return v==="mute"?"muted":v==="talk"?"talking":v==="on"?"voice on":"";}
+  function renderList(){const ul=$("#plist");ul.textContent="";const mine=!V.on?"":V.muted?"mute":"on";
+    const all=[{name:(myName||"Bird")+" (you)",color:myColor,vs:mine}].concat([...others.values()].map(o=>({name:o.name,color:o.color,vs:vsOf(o)})));
+    for(const p of all){const li=document.createElement("li");const i=document.createElement("i");i.style.background=p.color;li.append(i,document.createTextNode(p.name));
+      if(p.vs){const v=document.createElement("span");v.className="vs"+(p.vs==="talk"?" talk":"");v.textContent="· "+vsLabel(p.vs);li.appendChild(v);}ul.appendChild(li);}
     const chip=$("#flockChip"),dots=$("#flockDots");chip.hidden=false;dots.textContent="";chip.title=all.map(p=>p.name).join(", ");
     for(const p of all){const i=document.createElement("i");i.style.background=p.color;dots.appendChild(i);}}
   function addOther(p){removeOther(p.id);const S=SPECIES[p.sp]?SPECIES[p.sp]:SPECIES.pigeon;const m=makeBird(S);
     const b={pos:new THREE.Vector3(START.x,baseH(START.x,START.z)+0.35,START.z),yaw:0,pitch:0,bank:0,speed:0,grounded:true,kind:"ground",flapT:0,wingPhase:Math.random()*6,walkPhase:0,tumble:0,spinDir:1,carrying:false,dazed:0,invuln:0};
-    const o={id:p.id,name:p.name||"Bird",color:p.color||"#888",sp:SPECIES[p.sp]?p.sp:"pigeon",S,m,b,snaps:[],tag:nameTag(p.name||"Bird",p.color||"#888"),nest:null,nestG:null,seen:false};
-    others.set(p.id,o);setNest(o,p.nest);renderList();return o;}
-  function removeOther(id){const o=others.get(id);if(!o)return;scene.remove(o.m.g);scene.remove(o.tag);o.tag.material.map.dispose();o.tag.material.dispose();if(o.nestG)scene.remove(o.nestG);others.delete(id);renderList();}
+    const o={id:p.id,name:p.name||"Bird",color:p.color||"#888",sp:SPECIES[p.sp]?p.sp:"pigeon",S,m,b,snaps:[],tag:null,nest:null,nestG:null,seen:false,voice:p.voice||null,speaking:false,talkT:0};
+    o.tag=nameTag(o.name,o.color,vsOf(o));others.set(p.id,o);setNest(o,p.nest);renderList();maybeCall(o);return o;}
+  function retag(o){const v=vsOf(o);if(o.tag.userData.key!==o.name+o.color+v)drawTag(o.tag,o.name,o.color,v);}
+  function removeOther(id){const o=others.get(id);if(!o)return;hangup(o);scene.remove(o.m.g);scene.remove(o.tag);o.tag.material.map.dispose();o.tag.material.dispose();if(o.nestG)scene.remove(o.nestG);others.delete(id);renderList();}
   function setNest(o,n){if(o.nestG){scene.remove(o.nestG);o.nestG=null;}o.nest=n&&isFinite(n.x)?n:null;if(o.nest){o.nestG=nestMesh(o.nest,o.sp).g;scene.add(o.nestG);}}
   function connect(){closing=false;const u=(location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/room/"+ROOM+"/ws";
     try{ws=new WebSocket(u);}catch(e){retry();return;}
-    ws.onopen=()=>{tries=0;helloSent=true;ws.send(JSON.stringify({t:"hello",name:myName||"Bird",color:myColor,sp:spId,nest:nestData()}));};
+    ws.onopen=()=>{tries=0;helloSent=true;ws.send(JSON.stringify({t:"hello",name:myName||"Bird",color:myColor,sp:spId,nest:nestData(),voice:V.on?{on:true,muted:V.muted}:null}));};
     ws.onmessage=e=>{let m;try{m=JSON.parse(e.data);}catch(_){return;}onMsg(m);};
     ws.onclose=()=>{const was=joined;joined=false;for(const id of [...others.keys()])removeOther(id);if(closing)return;if(was&&running)toast("Lost the room connection. Reconnecting…",2400);retry();};}
   function retry(){tries++;if(tries===3)setMsg("Can't reach room "+ROOM+". It may have closed. Still trying…");setTimeout(connect,Math.min(10000,1000*tries));}
@@ -1915,8 +1949,10 @@ if(ROOM)NET=(()=>{
     if(m.t==="leave"){const o=others.get(m.id);if(o){toast(o.name+" left",1800);removeOther(m.id);}return;}
     const o=others.get(m.id);
     if(m.t==="s"&&o){const a=m.s;o.snaps.push({t:performance.now(),x:a[0],y:a[1],z:a[2],yaw:a[3],pitch:a[4],bank:a[5],speed:a[6],f:a[7],k:a[8],fs:a[9]});if(o.snaps.length>8)o.snaps.shift();return;}
-    if(m.t==="me"&&o){if(m.sp&&SPECIES[m.sp]&&m.sp!==o.sp){const n=o.nest;const nn={id:o.id,name:o.name,color:o.color,sp:m.sp,nest:n};const snaps=o.snaps;const nb=addOther(nn);nb.snaps=snaps;}
-      if((m.name&&m.name!==o.name)||(m.color&&m.color!==o.color)){o.name=m.name||o.name;o.color=m.color||o.color;scene.remove(o.tag);o.tag=nameTag(o.name,o.color);renderList();}return;}
+    if(m.t==="me"&&o){if(m.sp&&SPECIES[m.sp]&&m.sp!==o.sp){scene.remove(o.m.g);o.sp=m.sp;o.S=SPECIES[m.sp];o.m=makeBird(o.S);setNest(o,o.nest);}
+      if((m.name&&m.name!==o.name)||(m.color&&m.color!==o.color)){o.name=m.name||o.name;o.color=m.color||o.color;retag(o);renderList();}return;}
+    if(m.t==="voice"&&o){o.voice={on:!!m.on,muted:!!m.muted};if(!m.on)hangup(o);else maybeCall(o);retag(o);renderList();return;}
+    if(m.t==="rtc"&&o){onRtc(o,m);return;}
     if(m.t==="nest"&&o){setNest(o,m.nest);return;}
     if(m.t==="eat"){const s=snacks[m.i];if(s&&s.active){s.active=false;s.g.visible=false;s.respawn=40;}return;}
     if(m.t==="stick"){const tr=trees[m.i];if(tr)tr.stickCd=60;return;}
@@ -1931,6 +1967,82 @@ if(ROOM)NET=(()=>{
   // send our bird about 10 times a second (once a second when nothing changes or the tab is hidden)
   setInterval(()=>{if(!joined||!ws||ws.readyState!==1)return;const now=performance.now();if(!running&&now-idleT<500)return;
     const j=JSON.stringify(stateMsg());if(j!==lastSent||now-idleT>1000){ws.send(j);lastSent=j;idleT=now;}},100);
+
+  /* ---- Voice chat: browser-to-browser audio, louder when birds are close ---- */
+  const V={on:false,muted:false,starting:false,stream:null,ice:null,relay:false,gain:null,meter:null,mbuf:null,lvl:0,prox:store.get("voiceProx")!==false,vol:+(store.get("voiceVol")??1)};
+  const voiceBtn=$("#voiceBtn"),voiceMenuBtn=$("#voiceMenuBtn"),volEl=$("#voiceVol"),proxEl=$("#voiceProx");
+  voiceBtn.hidden=false;volEl.value=V.vol;proxEl.checked=V.prox;
+  const canVoice=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.RTCPeerConnection);
+  if(!canVoice){voiceBtn.hidden=true;voiceMenuBtn.disabled=true;$("#voiceNote").textContent="This browser can't do voice chat. Try Chrome, Firefox, Edge or Safari.";}
+  function vctx(){sfx.init();const c=sfx.ctx;if(!c)return null;if(c.state==="suspended")c.resume();
+    if(!V.gain){V.gain=c.createGain();V.gain.gain.value=V.vol;V.gain.connect(c.destination);}return c;}
+  volEl.addEventListener("input",()=>{V.vol=+volEl.value;store.set("voiceVol",V.vol);if(V.gain)V.gain.gain.value=V.vol;for(const o of others.values())if(o.au&&o.au.el&&!o.au.pan)o.au.el.volume=Math.min(1,V.vol);});
+  proxEl.addEventListener("change",()=>{V.prox=proxEl.checked;store.set("voiceProx",V.prox);for(const o of others.values())if(o.au&&o.au.pan)o.au.pan.rolloffFactor=V.prox?1:0;});
+  function setVoiceUI(){const st=V.starting?"starting":!V.on?"off":V.muted?"mute":"on";
+    voiceBtn.classList.toggle("live",st==="on");voiceBtn.classList.toggle("muted",st==="mute");
+    voiceBtn.textContent=st==="starting"?"Starting…":st==="off"?"Join voice":st==="mute"?"Muted (V)":"Mic on (V)";
+    voiceBtn.setAttribute("aria-pressed",String(st==="mute"));
+    voiceMenuBtn.textContent=st==="off"||st==="starting"?"Join voice chat":"Leave voice chat";voiceMenuBtn.disabled=st==="starting"||!canVoice;renderList();}
+  async function iceServers(){if(V.ice)return V.ice;try{const r=await fetch("/api/turn",{cache:"no-store"});const j=await r.json();V.ice=j.iceServers;V.relay=!!j.relay;}
+    catch(e){V.ice=[{urls:"stun:stun.cloudflare.com:3478"}];}return V.ice;}
+  async function voiceStart(){if(V.on||V.starting||!canVoice)return;V.starting=true;setVoiceUI();
+    try{V.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+    catch(e){V.starting=false;setVoiceUI();
+      toast(e&&e.name==="NotAllowedError"?"Microphone blocked. Allow it in your browser's address bar, then try again.":"Couldn't find a microphone.",4200);return;}
+    await iceServers();const c=vctx();
+    if(c){try{const src=c.createMediaStreamSource(V.stream);V.meter=c.createAnalyser();V.meter.fftSize=512;V.mbuf=new Uint8Array(512);src.connect(V.meter);}catch(e){}}
+    V.starting=false;V.on=true;V.muted=false;send({t:"voice",on:true,muted:false});setVoiceUI();
+    toast("Voice on. Others hear you when you're close. Press V to mute.",3200);
+    for(const o of others.values())maybeCall(o);}
+  function voiceStop(){V.on=false;V.muted=false;for(const o of others.values())hangup(o);
+    if(V.stream)V.stream.getTracks().forEach(t=>t.stop());V.stream=null;V.meter=null;send({t:"voice",on:false,muted:false});setVoiceUI();}
+  function setMute(m){V.muted=m;if(V.stream)V.stream.getAudioTracks().forEach(t=>t.enabled=!m);send({t:"voice",on:V.on,muted:m});setVoiceUI();}
+  voiceBtn.addEventListener("click",()=>{if(!V.on)voiceStart();else setMute(!V.muted);canvas.focus();});
+  voiceMenuBtn.addEventListener("click",()=>{if(V.on)voiceStop();else voiceStart();});
+
+  // The bird with the lower id makes the call, so two birds never call each other at once.
+  function maybeCall(o){if(!V.on||!V.stream||!o.voice||!o.voice.on||o.pc)return;if(myId<o.id)makePeer(o,true);}
+  function makePeer(o,caller){const pc=new RTCPeerConnection({iceServers:V.ice||[]});o.pc=pc;o.iceQ=[];
+    V.stream.getTracks().forEach(t=>pc.addTrack(t,V.stream));
+    pc.onicecandidate=e=>{if(e.candidate)send({t:"rtc",to:o.id,ice:e.candidate.toJSON?e.candidate.toJSON():e.candidate});};
+    pc.ontrack=e=>attachAudio(o,e.streams&&e.streams[0]?e.streams[0]:new MediaStream([e.track]));
+    pc.onconnectionstatechange=()=>{const s=pc.connectionState;
+      if(s==="failed"&&o.pc===pc){hangup(o);if(!o.failed){o.failed=1;toast("Couldn't connect voice with "+o.name+(V.relay?". Retrying…":". Retrying (the voice relay isn't set up yet)…"),3200);}
+        setTimeout(()=>maybeCall(o),2500);}
+      if(s==="connected")o.failed=0;};
+    if(caller)(async()=>{try{await pc.setLocalDescription(await pc.createOffer());send({t:"rtc",to:o.id,sdp:pc.localDescription.toJSON?pc.localDescription.toJSON():pc.localDescription});}catch(e){console.warn("offer",e);}})();
+    return pc;}
+  async function flushIce(o){const q=o.iceQ||[];o.iceQ=[];for(const c of q){try{await o.pc.addIceCandidate(c);}catch(e){}}}
+  async function onRtc(o,m){if(!V.on||!V.stream)return;
+    try{
+      if(m.sdp&&m.sdp.type==="offer"){if(o.pc)hangup(o);o.voice=o.voice||{on:true,muted:false};const pc=makePeer(o,false);
+        await pc.setRemoteDescription(m.sdp);await pc.setLocalDescription(await pc.createAnswer());
+        send({t:"rtc",to:o.id,sdp:pc.localDescription.toJSON?pc.localDescription.toJSON():pc.localDescription});flushIce(o);}
+      else if(m.sdp&&m.sdp.type==="answer"&&o.pc){await o.pc.setRemoteDescription(m.sdp);flushIce(o);}
+      else if(m.ice){if(o.pc&&o.pc.remoteDescription){try{await o.pc.addIceCandidate(m.ice);}catch(e){}}else (o.iceQ=o.iceQ||[]).push(m.ice);}
+    }catch(e){console.warn("voice",e);}}
+  function attachAudio(o,stream){if(o.au)detachAudio(o);
+    // Chrome only feeds a call's audio into the sound mixer if an <audio> element is also playing it
+    const el=new Audio();el.autoplay=true;el.playsInline=true;el.srcObject=stream;
+    const c=vctx();let pan=null,an=null,src=null;
+    if(c){try{src=c.createMediaStreamSource(stream);pan=c.createPanner();pan.panningModel="HRTF";pan.distanceModel="linear";pan.refDistance=10;pan.maxDistance=150;pan.rolloffFactor=V.prox?1:0;
+      an=c.createAnalyser();an.fftSize=512;src.connect(an);src.connect(pan);pan.connect(V.gain);el.muted=true;}catch(e){pan=null;}}
+    if(!pan){el.muted=false;el.volume=Math.min(1,V.vol);}
+    el.play().catch(()=>{});o.au={el,src,pan,an,buf:new Uint8Array(512)};}
+  function detachAudio(o){const a=o.au;if(!a)return;try{a.src&&a.src.disconnect();a.pan&&a.pan.disconnect();}catch(e){}a.el.srcObject=null;o.au=null;}
+  function hangup(o){if(o.pc){try{o.pc.close();}catch(e){}o.pc=null;}detachAudio(o);o.speaking=false;}
+  const rms=(an,buf)=>{an.getByteTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++){const v=(buf[i]-128)/128;s+=v*v;}return Math.sqrt(s/buf.length);};
+  const _f=new THREE.Vector3(),_u=new THREE.Vector3();
+  function voiceFrame(dt){if(!V.on)return;const c=sfx.ctx;
+    if(V.meter&&!V.muted){const l=rms(V.meter,V.mbuf);V.lvl=lerp(V.lvl,Math.min(1,l*6),0.4);}else V.lvl=0;voiceBtn.style.setProperty("--lvl",V.lvl.toFixed(2));
+    if(c){const L=c.listener,p=camera.position;camera.getWorldDirection(_f);_u.set(0,1,0).applyQuaternion(camera.quaternion);
+      if(L.positionX){L.positionX.value=p.x;L.positionY.value=p.y;L.positionZ.value=p.z;L.forwardX.value=_f.x;L.forwardY.value=_f.y;L.forwardZ.value=_f.z;L.upX.value=_u.x;L.upY.value=_u.y;L.upZ.value=_u.z;}
+      else{L.setPosition(p.x,p.y,p.z);L.setOrientation(_f.x,_f.y,_f.z,_u.x,_u.y,_u.z);}}
+    for(const o of others.values()){const a=o.au;if(!a)continue;const bp=o.b.pos;
+      if(a.pan){if(a.pan.positionX){a.pan.positionX.value=bp.x;a.pan.positionY.value=bp.y;a.pan.positionZ.value=bp.z;}else a.pan.setPosition(bp.x,bp.y,bp.z);}
+      if(a.an){const talking=rms(a.an,a.buf)>0.02;if(talking)o.talkT=0.35;else o.talkT-=dt;const sp=o.talkT>0;
+        if(sp!==o.speaking){o.speaking=sp;retag(o);renderList();}}}}
+  addEventListener("beforeunload",()=>{for(const o of others.values())hangup(o);});
   const DELAY=130;
   function interp(o,now,dt,t){const sn=o.snaps;if(!sn.length){o.m.g.visible=false;o.tag.visible=false;return;}
     const rt=now-DELAY;let a=sn[0],c=sn[0];
@@ -1958,7 +2070,8 @@ if(ROOM)NET=(()=>{
     joinFromMenu(){if(joined&&myName)send({t:"me",name:myName});renderList();},
     nestChanged(){send({t:"nest",nest:nestData()});},
     update(dt,t){const now=performance.now();
-      for(const o of others.values())interp(o,now,dt,t);},
+      for(const o of others.values())interp(o,now,dt,t);voiceFrame(dt);},
+    voiceKey(){if(!V.on)voiceStart();else setMute(!V.muted);},
     hitTest(x,y,z){for(const o of others.values()){if(!o.m.g.visible)continue;const p=o.b.pos,r=0.8+o.S.scale*0.6;
       if((x-p.x)**2+(z-p.z)**2<r*r&&y>p.y-0.6&&y<p.y+0.9){send({t:"hit",to:o.id});return o.name;}}return null;},
     drawMap(c,toMap,pulse){

@@ -28,6 +28,25 @@ export default {
 
     if (parts[1] === "ping") return json({ ok: true });
 
+    // GET /api/turn -> short-lived voice relay credentials (needs TURN_KEY_ID and TURN_KEY_API_TOKEN secrets)
+    if (parts[1] === "turn") {
+      const stun = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+      if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return json({ iceServers: stun, relay: false });
+      try {
+        const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ ttl: 86400 }),
+        });
+        if (!r.ok) throw new Error("TURN " + r.status);
+        const j = await r.json();
+        const ice = Array.isArray(j.iceServers) ? j.iceServers : [j.iceServers];
+        return json({ iceServers: ice, relay: true });
+      } catch (e) {
+        return json({ iceServers: stun, relay: false, error: String(e.message || e) });
+      }
+    }
+
     // POST /api/rooms {world, poopHurts} -> {code}
     if (parts[1] === "rooms" && request.method === "POST") {
       let body = {};
@@ -106,7 +125,7 @@ export class Room extends DurableObject {
   }
 
   async webSocketMessage(ws, raw) {
-    if (typeof raw !== "string" || raw.length > 4000) return;
+    if (typeof raw !== "string" || raw.length > 16000) return;
     let m;
     try { m = JSON.parse(raw); } catch (e) { return; }
     const me = ws.deserializeAttachment();
@@ -117,13 +136,13 @@ export class Room extends DurableObject {
       const taken = new Set(this.players().map((p) => p.color));
       let color = cleanColor(m.color);
       if (taken.has(color)) color = COLORS.find((c) => !taken.has(c)) || color;
-      Object.assign(me, { joined: true, name: cleanName(m.name), color, sp: String(m.sp || "pigeon").slice(0, 12), nest: m.nest || null });
+      Object.assign(me, { joined: true, name: cleanName(m.name), color, sp: String(m.sp || "pigeon").slice(0, 12), nest: m.nest || null, voice: m.voice ? { on: !!m.voice.on, muted: !!m.voice.muted } : null });
       ws.serializeAttachment(me);
       const now = Date.now();
       const eaten = [...this.eaten].filter(([, t]) => now - t < 40000).map(([i, t]) => [i, (now - t) / 1000]);
       const others = this.players().filter((p) => p.id !== me.id);
       ws.send(JSON.stringify({ t: "welcome", id: me.id, color, room: { code: s.code, world: s.world, poopHurts: s.poopHurts }, players: others, eaten }));
-      this.broadcast({ t: "join", p: { id: me.id, name: me.name, color, sp: me.sp, nest: me.nest } }, ws);
+      this.broadcast({ t: "join", p: { id: me.id, name: me.name, color, sp: me.sp, nest: me.nest, voice: me.voice } }, ws);
       return;
     }
     if (!me.joined) return;
@@ -139,13 +158,16 @@ export class Room extends DurableObject {
     } else if (m.t === "nest") {
       me.nest = m.nest || null;
       if (JSON.stringify(me).length < 1800) ws.serializeAttachment(me);
+    } else if (m.t === "voice") {
+      me.voice = { on: !!m.on, muted: !!m.muted };
+      ws.serializeAttachment(me);
     } else if (m.t === "eat") {
       this.eaten.set(m.i | 0, Date.now());
     }
 
     m.id = me.id;
-    if (m.t === "hit" && m.to) {
-      // send only to the bird that got pooped on
+    if (m.to) {
+      // private messages: poop hits and voice-call setup go to one bird only
       for (const w of this.ctx.getWebSockets()) {
         const a = w.deserializeAttachment();
         if (a && a.id === m.to) { try { w.send(JSON.stringify(m)); } catch (e) {} }
