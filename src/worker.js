@@ -141,7 +141,7 @@ export class Room extends DurableObject {
       const now = Date.now();
       const eaten = [...this.eaten].filter(([, t]) => now - t < 40000).map(([i, t]) => [i, (now - t) / 1000]);
       const others = this.players().filter((p) => p.id !== me.id);
-      ws.send(JSON.stringify({ t: "welcome", id: me.id, color, room: { code: s.code, world: s.world, poopHurts: s.poopHurts }, players: others, eaten }));
+      ws.send(JSON.stringify({ t: "welcome", id: me.id, color, room: { code: s.code, world: s.world, poopHurts: s.poopHurts, voiceProx: s.voiceProx !== false }, players: others, eaten }));
       this.broadcast({ t: "join", p: { id: me.id, name: me.name, color, sp: me.sp, nest: me.nest, voice: me.voice } }, ws);
       return;
     }
@@ -161,6 +161,10 @@ export class Room extends DurableObject {
     } else if (m.t === "voice") {
       me.voice = { on: !!m.on, muted: !!m.muted };
       ws.serializeAttachment(me);
+    } else if (m.t === "prox") {
+      const s = await this.ctx.storage.get("settings");
+      if (s) await this.ctx.storage.put("settings", { ...s, voiceProx: !!m.on });
+      m.on = !!m.on;
     } else if (m.t === "eat") {
       this.eaten.set(m.i | 0, Date.now());
     }

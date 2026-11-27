@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Pigeon Park</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,6 +28,11 @@
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;margin:0}
 body{background:var(--sky);color:var(--ink);font-family:var(--body);font-size:15px;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body.touch{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.touch #overlay{touch-action:pan-y}
+body.touch #overlay input{-webkit-user-select:text;user-select:text}
+body.touch button,body.touch .chip{touch-action:manipulation}
 #game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 
 .hud-tl,.hud-tr{position:fixed;display:flex;gap:8px;flex-wrap:wrap;z-index:5;top:calc(12px + env(safe-area-inset-top,0px))}
@@ -235,7 +240,7 @@ fieldset.species legend{font-family:var(--display);font-weight:800;font-size:19p
         <div class="voicerow">
           <button class="btn2" id="voiceMenuBtn" type="button">Join voice chat</button>
           <label class="vol" for="voiceVol">Voice volume <input id="voiceVol" type="range" min="0" max="2" step="0.05" value="1"></label>
-          <label class="check" for="voiceProx"><input id="voiceProx" type="checkbox" checked> Voices fade with distance</label>
+          <label class="check" for="voiceProx"><input id="voiceProx" type="checkbox" checked> Voices fade with distance (for the whole room)</label>
           <p class="foot" id="voiceNote">Headphones stop the others hearing themselves echo. Press <kbd>V</kbd> to mute or unmute.</p>
         </div>
       </div>
@@ -1663,6 +1668,11 @@ function readInput(){let turn=joy.x,fwd=joy.y;
 const coarse=window.matchMedia&&matchMedia("(pointer: coarse)").matches;
 if(coarse)document.body.classList.add("touch");
 addEventListener("touchstart",()=>document.body.classList.add("touch"),{once:true,passive:true});
+// iPhone/iPad Safari: stop pinch and double-tap zoom while playing (two thumbs on the joystick and Poop look like a pinch)
+for(const ev of ["gesturestart","gesturechange","gestureend"])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+document.addEventListener("touchmove",e=>{if(e.touches.length>1||!e.target.closest||!e.target.closest("#overlay"))e.preventDefault();},{passive:false});
+let lastTouchEnd=0;document.addEventListener("touchend",e=>{const n=Date.now();if(n-lastTouchEnd<350&&!(e.target.closest&&e.target.closest("input,label,select,button")))e.preventDefault();lastTouchEnd=n;},{passive:false});
+document.addEventListener("dblclick",e=>e.preventDefault(),{passive:false});
 const joyEl=$("#joy"),knob=$("#knob");
 function moveJoy(e){const r=joyEl.getBoundingClientRect();let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);const max=r.width/2-16,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d;}
   knob.style.transform="translate("+dx+"px,"+dy+"px)";joy.x=-dx/max;joy.y=-dy/max;if(Math.abs(joy.x)<0.12)joy.x=0;if(Math.abs(joy.y)<0.12)joy.y=0;}
@@ -1944,6 +1954,7 @@ if(ROOM)NET=(()=>{
     if(m.t==="welcome"){joined=true;myId=m.id;room=m.room;if(m.color&&m.color!==myColor){myColor=m.color;paintSw();}
       for(const p of m.players)addOther(p);
       for(const [i,ago] of m.eaten||[]){const s=snacks[i];if(s&&s.active){s.active=false;s.g.visible=false;s.respawn=Math.max(1,40-ago);}}
+      applyProx(room.voiceProx!==false);
       setMsg(room.poopHurts?"Pooping on other birds costs them health in this room.":"");renderList();return;}
     if(m.t==="join"){addOther(m.p);toast(m.p.name+" joined the flock",2000);sfx.cheep&&sfx.cheep();return;}
     if(m.t==="leave"){const o=others.get(m.id);if(o){toast(o.name+" left",1800);removeOther(m.id);}return;}
@@ -1953,6 +1964,7 @@ if(ROOM)NET=(()=>{
       if((m.name&&m.name!==o.name)||(m.color&&m.color!==o.color)){o.name=m.name||o.name;o.color=m.color||o.color;retag(o);renderList();}return;}
     if(m.t==="voice"&&o){o.voice={on:!!m.on,muted:!!m.muted};if(!m.on)hangup(o);else maybeCall(o);retag(o);renderList();return;}
     if(m.t==="rtc"&&o){onRtc(o,m);return;}
+    if(m.t==="prox"){applyProx(m.on);toast((o?o.name:"Someone")+(m.on?" turned voice fading on":" turned voice fading off: everyone hears everyone"),3000);return;}
     if(m.t==="nest"&&o){setNest(o,m.nest);return;}
     if(m.t==="eat"){const s=snacks[m.i];if(s&&s.active){s.active=false;s.g.visible=false;s.respawn=40;}return;}
     if(m.t==="stick"){const tr=trees[m.i];if(tr)tr.stickCd=60;return;}
@@ -1969,7 +1981,7 @@ if(ROOM)NET=(()=>{
     const j=JSON.stringify(stateMsg());if(j!==lastSent||now-idleT>1000){ws.send(j);lastSent=j;idleT=now;}},100);
 
   /* ---- Voice chat: browser-to-browser audio, louder when birds are close ---- */
-  const V={on:false,muted:false,starting:false,stream:null,ice:null,relay:false,gain:null,meter:null,mbuf:null,lvl:0,prox:store.get("voiceProx")!==false,vol:+(store.get("voiceVol")??1)};
+  const V={on:false,muted:false,starting:false,stream:null,ice:null,relay:false,gain:null,meter:null,mbuf:null,lvl:0,prox:true,vol:+(store.get("voiceVol")??1)};
   const voiceBtn=$("#voiceBtn"),voiceMenuBtn=$("#voiceMenuBtn"),volEl=$("#voiceVol"),proxEl=$("#voiceProx");
   voiceBtn.hidden=false;volEl.value=V.vol;proxEl.checked=V.prox;
   const canVoice=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.RTCPeerConnection);
@@ -1977,7 +1989,10 @@ if(ROOM)NET=(()=>{
   function vctx(){sfx.init();const c=sfx.ctx;if(!c)return null;if(c.state==="suspended")c.resume();
     if(!V.gain){V.gain=c.createGain();V.gain.gain.value=V.vol;V.gain.connect(c.destination);}return c;}
   volEl.addEventListener("input",()=>{V.vol=+volEl.value;store.set("voiceVol",V.vol);if(V.gain)V.gain.gain.value=V.vol;for(const o of others.values())if(o.au&&o.au.el&&!o.au.pan)o.au.el.volume=Math.min(1,V.vol);});
-  proxEl.addEventListener("change",()=>{V.prox=proxEl.checked;store.set("voiceProx",V.prox);for(const o of others.values())if(o.au&&o.au.pan)o.au.pan.rolloffFactor=V.prox?1:0;});
+  // Voice fading is a room setting, so everyone hears each other the same way
+  function applyProx(on){V.prox=!!on;proxEl.checked=V.prox;for(const o of others.values())if(o.au&&o.au.pan)o.au.pan.rolloffFactor=V.prox?1:0;}
+  proxEl.addEventListener("change",()=>{applyProx(proxEl.checked);send({t:"prox",on:V.prox});
+    toast(V.prox?"Voices now fade with distance for everyone in the room":"Everyone in the room now hears each other everywhere",2800);});
   function setVoiceUI(){const st=V.starting?"starting":!V.on?"off":V.muted?"mute":"on";
     voiceBtn.classList.toggle("live",st==="on");voiceBtn.classList.toggle("muted",st==="mute");
     voiceBtn.textContent=st==="starting"?"Starting…":st==="off"?"Join voice":st==="mute"?"Muted (V)":"Mic on (V)";
