@@ -240,7 +240,7 @@ fieldset.species legend{font-family:var(--display);font-weight:800;font-size:19p
         <div class="voicerow">
           <button class="btn2" id="voiceMenuBtn" type="button">Join voice chat</button>
           <label class="vol" for="voiceVol">Voice volume <input id="voiceVol" type="range" min="0" max="2" step="0.05" value="1"></label>
-          <label class="check" for="voiceProx"><input id="voiceProx" type="checkbox" checked> Voices fade with distance (for the whole room)</label>
+          <label class="check" for="voiceProx"><input id="voiceProx" type="checkbox" checked> <span id="proxLbl">Voices fade with distance (for the whole room)</span></label>
           <p class="foot" id="voiceNote">Headphones stop the others hearing themselves echo. Press <kbd>V</kbd> to mute or unmute.</p>
         </div>
       </div>
@@ -1639,7 +1639,7 @@ const sfx={ctx:null,master:null,on:true,windGain:null,windFilter:null,buf:null,
   quack(d){const v=clamp(1-d/60,0.1,1)*0.12;for(const dl of [0,0.2]){this.tone(380,300,0.13,"sawtooth",v,dl);this.noise(0.12,900,"bandpass",4,v*0.8,dl);}},
   gull(d){const v=clamp(1-d/120,0.08,1)*0.09;for(const dl of [0,0.22,0.4]){this.tone(1900,1150,0.18,"sawtooth",v,dl);this.tone(2400,1500,0.16,"triangle",v*0.6,dl);}},
   peacock(d){const v=clamp(1-d/130,0.05,1)*0.11;this.tone(560,1150,0.32,"sawtooth",v);this.tone(1150,620,0.42,"sawtooth",v*0.9,0.3);this.noise(0.5,1800,"bandpass",3,v*0.6,0.05);},
-  wind(speed,grounded){if(!this.ctx)return;const t=this.ctx.currentTime;this.windGain.gain.setTargetAtTime(grounded?0:clamp((speed-4)/30,0,1)*0.2,t,0.25);this.windFilter.frequency.setTargetAtTime(250+speed*28,t,0.25);},
+  wind(speed,grounded){if(!this.ctx)return;const t=this.ctx.currentTime;this.windGain.gain.setTargetAtTime(grounded?0:clamp((speed-4)/30,0,1)*0.1,t,0.25);this.windFilter.frequency.setTargetAtTime(250+speed*28,t,0.25);},
   setOn(v){this.on=v;if(this.master)this.master.gain.setTargetAtTime(v?0.7:0,this.ctx.currentTime,0.05);}};
 
 /* ---------- Input ---------- */
@@ -1890,7 +1890,7 @@ fetch("/api/ping",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{if(!j
 
 $("#createBtn").addEventListener("click",async()=>{const btn=$("#createBtn");btn.disabled=true;setMsg("Making a room…");
   try{const r=await fetch("/api/rooms",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({world:WORLD,poopHurts:$("#poopHurts").checked})});
-    const j=await r.json();if(!r.ok)throw new Error(j.error||"Couldn't make a room");goRoom(j.code,j.world);}
+    const j=await r.json();if(!r.ok)throw new Error(j.error||"Couldn't make a room");store.set("host."+j.code,j.hostKey);goRoom(j.code,j.world);}
   catch(e){btn.disabled=false;setMsg(e.message||"Couldn't reach the room server. Check your connection and try again.");}});
 $("#joinForm").addEventListener("submit",async e=>{e.preventDefault();const code=$("#joinCode").value.toUpperCase().replace(/[^A-Z]/g,"");
   if(code.length!==4){setMsg("Room codes are four letters.");return;}setMsg("Looking for room "+code+"…");
@@ -1946,7 +1946,7 @@ if(ROOM)NET=(()=>{
   function setNest(o,n){if(o.nestG){scene.remove(o.nestG);o.nestG=null;}o.nest=n&&isFinite(n.x)?n:null;if(o.nest){o.nestG=nestMesh(o.nest,o.sp).g;scene.add(o.nestG);}}
   function connect(){closing=false;const u=(location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/room/"+ROOM+"/ws";
     try{ws=new WebSocket(u);}catch(e){retry();return;}
-    ws.onopen=()=>{tries=0;helloSent=true;ws.send(JSON.stringify({t:"hello",name:myName||"Bird",color:myColor,sp:spId,nest:nestData(),voice:V.on?{on:true,muted:V.muted}:null}));};
+    ws.onopen=()=>{tries=0;helloSent=true;ws.send(JSON.stringify({t:"hello",name:myName||"Bird",color:myColor,sp:spId,nest:nestData(),voice:V.on?{on:true,muted:V.muted}:null,hostKey:store.get("host."+ROOM)||undefined}));};
     ws.onmessage=e=>{let m;try{m=JSON.parse(e.data);}catch(_){return;}onMsg(m);};
     ws.onclose=()=>{const was=joined;joined=false;for(const id of [...others.keys()])removeOther(id);if(closing)return;if(was&&running)toast("Lost the room connection. Reconnecting…",2400);retry();};}
   function retry(){tries++;if(tries===3)setMsg("Can't reach room "+ROOM+". It may have closed. Still trying…");setTimeout(connect,Math.min(10000,1000*tries));}
@@ -1954,7 +1954,7 @@ if(ROOM)NET=(()=>{
     if(m.t==="welcome"){joined=true;myId=m.id;room=m.room;if(m.color&&m.color!==myColor){myColor=m.color;paintSw();}
       for(const p of m.players)addOther(p);
       for(const [i,ago] of m.eaten||[]){const s=snacks[i];if(s&&s.active){s.active=false;s.g.visible=false;s.respawn=Math.max(1,40-ago);}}
-      applyProx(room.voiceProx!==false);
+      applyProx(room.voiceProx!==false);isHost=!!m.host;hostName=m.hostName||"";paintProx();
       setMsg(room.poopHurts?"Pooping on other birds costs them health in this room.":"");renderList();return;}
     if(m.t==="join"){addOther(m.p);toast(m.p.name+" joined the flock",2000);sfx.cheep&&sfx.cheep();return;}
     if(m.t==="leave"){const o=others.get(m.id);if(o){toast(o.name+" left",1800);removeOther(m.id);}return;}
@@ -1990,8 +1990,10 @@ if(ROOM)NET=(()=>{
     if(!V.gain){V.gain=c.createGain();V.gain.gain.value=V.vol;V.gain.connect(c.destination);}return c;}
   volEl.addEventListener("input",()=>{V.vol=+volEl.value;store.set("voiceVol",V.vol);if(V.gain)V.gain.gain.value=V.vol;for(const o of others.values())if(o.au&&o.au.el&&!o.au.pan)o.au.el.volume=Math.min(1,V.vol);});
   // Voice fading is a room setting, so everyone hears each other the same way
+  let isHost=false,hostName="";
+  function paintProx(){proxEl.disabled=!isHost;$("#proxLbl").textContent=isHost?"Voices fade with distance (you're the host: this is for the whole room)":"Voices fade with distance (set by "+(hostName||"the room's host")+")";proxEl.closest("label").style.opacity=isHost?1:0.7;}
   function applyProx(on){V.prox=!!on;proxEl.checked=V.prox;for(const o of others.values())if(o.au&&o.au.pan)o.au.pan.rolloffFactor=V.prox?1:0;}
-  proxEl.addEventListener("change",()=>{applyProx(proxEl.checked);send({t:"prox",on:V.prox});
+  proxEl.addEventListener("change",()=>{if(!isHost){applyProx(V.prox);return;}applyProx(proxEl.checked);send({t:"prox",on:V.prox});
     toast(V.prox?"Voices now fade with distance for everyone in the room":"Everyone in the room now hears each other everywhere",2800);});
   function setVoiceUI(){const st=V.starting?"starting":!V.on?"off":V.muted?"mute":"on";
     voiceBtn.classList.toggle("live",st==="on");voiceBtn.classList.toggle("muted",st==="mute");

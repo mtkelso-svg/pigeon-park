@@ -55,8 +55,9 @@ export default {
       for (let tries = 0; tries < 8; tries++) {
         const code = randomCode();
         const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-        const ok = await stub.init(code, { world, poopHurts: !!body.poopHurts });
-        if (ok) return json({ code, world });
+        const hostKey = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        const ok = await stub.init(code, { world, poopHurts: !!body.poopHurts, hostKey });
+        if (ok) return json({ code, world, hostKey });
       }
       return json({ error: "Couldn't make a room. Try again." }, 503);
     }
@@ -136,12 +137,14 @@ export class Room extends DurableObject {
       const taken = new Set(this.players().map((p) => p.color));
       let color = cleanColor(m.color);
       if (taken.has(color)) color = COLORS.find((c) => !taken.has(c)) || color;
-      Object.assign(me, { joined: true, name: cleanName(m.name), color, sp: String(m.sp || "pigeon").slice(0, 12), nest: m.nest || null, voice: m.voice ? { on: !!m.voice.on, muted: !!m.voice.muted } : null });
+      const host = !!(s.hostKey && m.hostKey === s.hostKey);
+      if (host) await this.ctx.storage.put("settings", { ...s, hostName: cleanName(m.name) });
+      Object.assign(me, { host, joined: true, name: cleanName(m.name), color, sp: String(m.sp || "pigeon").slice(0, 12), nest: m.nest || null, voice: m.voice ? { on: !!m.voice.on, muted: !!m.voice.muted } : null });
       ws.serializeAttachment(me);
       const now = Date.now();
       const eaten = [...this.eaten].filter(([, t]) => now - t < 40000).map(([i, t]) => [i, (now - t) / 1000]);
       const others = this.players().filter((p) => p.id !== me.id);
-      ws.send(JSON.stringify({ t: "welcome", id: me.id, color, room: { code: s.code, world: s.world, poopHurts: s.poopHurts, voiceProx: s.voiceProx !== false }, players: others, eaten }));
+      ws.send(JSON.stringify({ t: "welcome", id: me.id, color, host, hostName: host ? cleanName(m.name) : s.hostName || "", room: { code: s.code, world: s.world, poopHurts: s.poopHurts, voiceProx: s.voiceProx !== false }, players: others, eaten }));
       this.broadcast({ t: "join", p: { id: me.id, name: me.name, color, sp: me.sp, nest: me.nest, voice: me.voice } }, ws);
       return;
     }
@@ -162,6 +165,7 @@ export class Room extends DurableObject {
       me.voice = { on: !!m.on, muted: !!m.muted };
       ws.serializeAttachment(me);
     } else if (m.t === "prox") {
+      if (!me.host) return; // only the room's creator can change voice fading
       const s = await this.ctx.storage.get("settings");
       if (s) await this.ctx.storage.put("settings", { ...s, voiceProx: !!m.on });
       m.on = !!m.on;
