@@ -265,7 +265,7 @@ fieldset.species legend{font-family:var(--display);font-weight:800;font-size:19p
     </dl>
     <p class="touchnote touch-only">On a tablet or phone: the left circle steers, the orange button flaps, and the dark button poops. A nest button appears when you can build.</p>
     <label class="check" for="invert"><input id="invert" type="checkbox"> Invert up and down (airplane style)</label>
-    <p class="foot">To land, glide gently onto the ground, a roof or the top of a tree. You can fly through leaves without getting hurt. On the map in the corner, the red arrow is you, the pulsing yellow ring is your nest, orange dots are food your bird can eat, light blue dots are peacocks, the brown dot is the bear and grey squares are cars. Other players show up as dots in their own colors, and their nests as colored rings.</p>
+    <p class="foot">To land, glide gently onto the ground, a roof or the top of a tree. You can fly through leaves without getting hurt. On the map in the corner, the red arrow is you and points the way you're flying (N, E, S and W around the edge show the compass directions), the pulsing yellow ring is your nest, orange dots are food your bird can eat, light blue dots are peacocks, the brown dot is the bear and grey squares are cars. Other players show up as dots in their own colors, and their nests as colored rings.</p>
   </div>
 </div>
 
@@ -1618,6 +1618,13 @@ function updatePoops(dt){poopCd-=dt;
       const sp=new THREE.Mesh(splatGeos[0],splatMat);sp.scale.setScalar(0.22);sp.position.y=0.42;c.g.add(sp);setTimeout(()=>c.g.remove(sp),20000);done=true;break;}}
     if(!done&&!p.remote)for(const g of gulls){if(Math.hypot(x-g.x,z-g.z,y-g.y)<1.0){stats.hits++;sfx.splat();sfx.gull(0);toast("You pooped on a seagull. It squawks at you!",2000);
       g.mode="climb";g.cd=Math.max(g.cd,8);done=true;break;}}
+    if(!done&&!p.remote)for(const car of cars){if(!car.active)continue;
+      if(car.topY===undefined){car.g.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(car.g);car.topY=bb.max.y-car.g.position.y;}
+      const dx=x-car.x,dz=z-car.z,fx=car.road.axis==="x"?0:1,fz=car.road.axis==="x"?1:0,along=Math.abs(dx*fx+dz*fz),side=Math.abs(dx*fz-dz*fx);
+      if(along<car.half+0.2&&side<1.4&&y>ROAD_Y&&y<ROAD_Y+car.topY+0.3){stats.hits++;sfx.splat();car.honk=3;sfx.angryHonk(Math.hypot(bird.pos.x-car.x,bird.pos.z-car.z),IND);
+        toast(pick(IND?["You pooped on a truck. HOOONK!","The trucker is not impressed.","Splat! The truck lays on the horn."]:["You pooped on a car. HONK HONK!","Right on the windshield!","The driver is furious!"]),2000);
+        const sp=new THREE.Mesh(splatGeos[Math.floor(Math.random()*6)],splatMat);sp.scale.setScalar(IND?0.5:0.35);sp.position.set((Math.random()-0.5)*0.6,car.topY+0.03,(Math.random()-0.5)*car.half*0.6);car.g.add(sp);
+        (car.splats||(car.splats=[])).push(sp);if(car.splats.length>3)car.g.remove(car.splats.shift());done=true;break;}}
     if(!done&&!p.remote)for(const pf of peafowl){const by=baseH(pf.x,pf.z);if(Math.hypot(x-pf.x,z-pf.z)<1.4&&y>by+0.4&&y<by+2.0){pf.angry=12;stats.hits++;sfx.hit();sfx.peacock(0);toast("You pooped on a peacock. Run!",2000);done=true;break;}}
     if(!done){const s=surfaceAt(x,z,y);if(y<=s.h+0.05){if(s.kind==="water"){addRipple(x,z);if(!p.remote)sfx.plop();}else{addSplat(x,s.h,z);if(!p.remote)sfx.splat();}done=true;}}
     if(done){scene.remove(p.m);poops.splice(i,1);}}
@@ -1719,6 +1726,9 @@ const sfx={ctx:null,master:null,on:true,windGain:null,windFilter:null,buf:null,
   splash(){this.noise(0.45,1100,"bandpass",0.6,0.3);},
   pick(){this.noise(0.12,2400,"bandpass",1,0.2);this.tone(500,800,0.12,"triangle",0.15,0.06);},
   build(){this.noise(0.06,700,"bandpass",2,0.35);this.noise(0.06,600,"bandpass",2,0.3,0.11);this.tone(523,784,0.18,"triangle",0.16,0.2);},
+  angryHonk(d,truck){const v=clamp(1-d/80,0.2,1)*(truck?0.11:0.09),lo=truck?233:392,hi=truck?294:494;
+    // two quick blasts, then a long lean on the horn
+    for(const [dl,len] of [[0,0.12],[0.17,0.12],[0.34,0.75]]){this.tone(lo,lo*0.99,len,"square",v,dl);this.tone(hi,hi*0.99,len,"square",v,dl);if(truck)this.tone(lo/2,lo/2,len,"sawtooth",v*0.6,dl);}},
   honk(d){const v=clamp(1-d/60,0.15,1)*0.07;for(const dl of [0,0.28]){this.tone(392,392,0.18,"square",v,dl);this.tone(494,494,0.18,"square",v,dl);}},
   cheep(){const f=2300+Math.random()*500;this.tone(f,f*1.25,0.07,"sine",0.05);this.tone(f*1.1,f*1.35,0.06,"sine",0.04,0.09);},
   hatch(){this.noise(0.05,3000,"highpass",0.7,0.25);for(let i=0;i<4;i++)this.tone(2200+i*150,2900+i*150,0.08,"sine",0.1,0.12+i*0.13);},
@@ -1869,10 +1879,17 @@ function drawMap(){const c=mctx,T=performance.now()/1000,pulse=0.5+0.5*Math.sin(
   if(NET)NET.drawMap(c,toMap,pulse);
   const [bx,by]=toMap(bird.pos.x,bird.pos.z);
   c.strokeStyle="rgba(255,255,255,"+(0.35+0.5*pulse)+")";c.lineWidth=3;c.beginPath();c.arc(bx,by,17+pulse*4,0,Math.PI*2);c.stroke();
-  c.translate(bx,by);c.rotate(Math.atan2(-Math.sin(bird.yaw),-Math.cos(bird.yaw))+Math.PI/2);
+  c.translate(bx,by);c.rotate(Math.atan2(-Math.cos(bird.yaw),-Math.sin(bird.yaw)));
   c.lineJoin="round";c.beginPath();c.moveTo(16,0);c.lineTo(-10,-11);c.lineTo(-4,0);c.lineTo(-10,11);c.closePath();
   c.lineWidth=6;c.strokeStyle="#000";c.stroke();c.lineWidth=3;c.strokeStyle="#fff";c.stroke();c.fillStyle="#ff3b30";c.fill();
-  c.restore();c.strokeStyle="rgba(255,250,240,.95)";c.lineWidth=6;c.beginPath();c.arc(MS/2,MS/2,MS/2-4,0,Math.PI*2);c.stroke();}
+  c.restore();c.strokeStyle="rgba(255,250,240,.95)";c.lineWidth=6;c.beginPath();c.arc(MS/2,MS/2,MS/2-4,0,Math.PI*2);c.stroke();drawCompass(c);}
+function drawCompass(c){const m=MS/2;c.save();c.translate(m,m);
+  c.strokeStyle="rgba(255,250,240,.95)";c.lineCap="round";for(let k=0;k<16;k++){if(k%4===0)continue;const a=k/16*Math.PI*2,l=k%2?6:11;c.lineWidth=k%2?3:4;c.beginPath();c.moveTo(Math.sin(a)*(m-7),-Math.cos(a)*(m-7));c.lineTo(Math.sin(a)*(m-7-l),-Math.cos(a)*(m-7-l));c.stroke();}
+  c.font="800 30px 'Baloo 2','Nunito',sans-serif";c.textAlign="center";c.textBaseline="middle";
+  for(const [t,a] of [["N",0],["E",Math.PI/2],["S",Math.PI],["W",-Math.PI/2]]){const r=m-24,x=Math.sin(a)*r,y=-Math.cos(a)*r;
+    c.fillStyle=t==="N"?"#e0533d":"#fffaf0";c.strokeStyle="rgba(0,0,0,.35)";c.lineWidth=2;c.beginPath();c.arc(x,y,19,0,Math.PI*2);c.fill();c.stroke();
+    c.fillStyle=t==="N"?"#fffaf0":"#1d2b36";c.fillText(t,x,y+2);}
+  c.restore();}
 
 /* ---------- Bird update ---------- */
 function takeoff(){bird.grounded=false;bird.vy=Math.max(5.5,eff().flap*1.7);bird.speed=Math.max(bird.speed,7);bird.pitch=0.3;bird.flapCd=SP.flapCd;bird.flapT=0.35;sfx.flap();}
