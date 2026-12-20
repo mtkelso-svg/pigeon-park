@@ -1245,7 +1245,7 @@ const fwdVec=(v)=>(v||new THREE.Vector3()).set(Math.sin(bird.yaw)*Math.cos(bird.
 
 Object.assign(bird,{tumble:0,spinDir:1,cabin:null});
 const TUMBLE=1.3,featherFx=[],featherFxGeo=new THREE.PlaneGeometry(0.1,0.28);
-function crash(){const b=bird;b.tumble=TUMBLE;b.spinDir=Math.random()<0.5?-1:1;sfx.crash();
+function crash(){const b=bird;b.tumble=TUMBLE;b.soft=TUMBLE+2.5;b.spinDir=Math.random()<0.5?-1:1;sfx.crash();
   const m1=new THREE.MeshLambertMaterial({color:SP.look.wing,side:THREE.DoubleSide,transparent:true}),m2=new THREE.MeshLambertMaterial({color:SP.look.back,side:THREE.DoubleSide,transparent:true});
   for(let i=0;i<14;i++){const m=new THREE.Mesh(featherFxGeo,i%2?m1:m2);m.position.copy(b.pos);m.scale.setScalar(SP.scale/0.6);scene.add(m);
     featherFx.push({m,v:new THREE.Vector3((Math.random()-0.5)*6,Math.random()*3+1,(Math.random()-0.5)*6),r:new THREE.Vector3(Math.random()*7,Math.random()*7,Math.random()*7),life:1.8+Math.random()*0.6});}}
@@ -1290,18 +1290,20 @@ function updateWalkers(dt){
     if(w.route.lie){w.g.visible=Math.abs(w.x-bird.pos.x)<240&&Math.abs(w.z-bird.pos.z)<240;if(w.splatT>0){w.splatT-=dt;if(w.splatT<=0)w.splat.visible=false;}if(w.hitT>0)w.hitT-=dt;
       w.g.position.set(w.x,baseH(w.x,w.z)+0.28+(w.hitT>0?Math.abs(Math.sin(w.hitT*9))*0.15:0),w.z);w.g.rotation.set(-Math.PI/2,w.route.face||0,0,"YXZ");continue;}
     let sp=w.speed;if(w.hitT>0){w.hitT-=dt;sp=0;}else if(w.runT>0){w.runT-=dt;sp=4;}
-    const pts=w.route.pts;const tp=pts[w.target];const tx=tp[0]+w.off[0],tz=tp[1]+w.off[1];
-    const dx=tx-w.x,dz=tz-w.z,d=Math.hypot(dx,dz);
-    if(d<0.6){if(w.route.loop)w.target=(w.target+w.dir+pts.length)%pts.length;else{let n=w.target+w.dir;if(n<0||n>=pts.length){w.dir*=-1;n=w.target+w.dir;}w.target=n;}}
-    else if(sp>0){w.x+=dx/d*sp*dt;w.z+=dz/d*sp*dt;w.face=Math.atan2(dx,dz);
-      const fx=w.x-PLAZA.x,fz=w.z-PLAZA.z,fd=TOWN?Math.hypot(fx,fz):99;
-      if(fd<7.2){const side=(fx*dz-fz*dx)>=0?1:-1;w.x=PLAZA.x+fx/fd*7.2;w.z=PLAZA.z+fz/fd*7.2;w.x+=-fz/fd*side*sp*dt;w.z+=fx/fd*side*sp*dt;}
-      for(const o of gridAt(w.x,w.z))if(o.solid&&!FOUNTAIN.includes(o)&&o.top>wY(w)+1.5&&!(o.bottom>wY(w)+2)){const r=0.4;
-        if(w.x>o.x0-r&&w.x<o.x1+r&&w.z>o.z0-r&&w.z<o.z1+r){const a=w.x-(o.x0-r),b2=(o.x1+r)-w.x,c=w.z-(o.z0-r),e=(o.z1+r)-w.z,m=Math.min(a,b2,c,e);
-          if(m===a)w.x=o.x0-r;else if(m===b2)w.x=o.x1+r;else if(m===c)w.z=o.z0-r;else w.z=o.z1+r;}}
-      if(running&&sp>0&&bird.dazed<=0){const bx=bird.pos.x-w.x,bz=bird.pos.z-w.z,bd=Math.hypot(bx,bz),gy=wY(w);
-        if(bd<0.75&&bird.pos.y-0.35<gy+1.6&&bird.pos.y>gy-0.5){if(damage(pick2(["Someone walked into you!","Watch where you're going!","Stepped on!"]))){
-          bird.grounded=false;bird.vy=5;bird.speed=Math.max(bird.speed,5);bird.yaw=Math.atan2(bx,bz);}}}}
+    if(NPCF)sp=w._sp||0;
+    else{const pts=w.route.pts;const tp=pts[w.target];const tx=tp[0]+w.off[0],tz=tp[1]+w.off[1];
+      const dx=tx-w.x,dz=tz-w.z,d=Math.hypot(dx,dz);
+      if(d<0.6){if(w.route.loop)w.target=(w.target+w.dir+pts.length)%pts.length;else{let n=w.target+w.dir;if(n<0||n>=pts.length){w.dir*=-1;n=w.target+w.dir;}w.target=n;}}
+      else if(sp>0){w.x+=dx/d*sp*dt;w.z+=dz/d*sp*dt;w.face=Math.atan2(dx,dz);
+        const fx=w.x-PLAZA.x,fz=w.z-PLAZA.z,fd=TOWN?Math.hypot(fx,fz):99;
+        if(fd<7.2){const side=(fx*dz-fz*dx)>=0?1:-1;w.x=PLAZA.x+fx/fd*7.2;w.z=PLAZA.z+fz/fd*7.2;w.x+=-fz/fd*side*sp*dt;w.z+=fx/fd*side*sp*dt;}
+        for(const o of gridAt(w.x,w.z))if(o.solid&&!FOUNTAIN.includes(o)&&o.top>wY(w)+1.5&&!(o.bottom>wY(w)+2)){const r=0.4;
+          if(w.x>o.x0-r&&w.x<o.x1+r&&w.z>o.z0-r&&w.z<o.z1+r){const a=w.x-(o.x0-r),b2=(o.x1+r)-w.x,c=w.z-(o.z0-r),e=(o.z1+r)-w.z,m=Math.min(a,b2,c,e);
+            if(m===a)w.x=o.x0-r;else if(m===b2)w.x=o.x1+r;else if(m===c)w.z=o.z0-r;else w.z=o.z1+r;}}}}
+    w.cur=sp;
+    if(running&&sp>0&&bird.dazed<=0){const bx=bird.pos.x-w.x,bz=bird.pos.z-w.z,bd=Math.hypot(bx,bz),gy=wY(w);
+      if(bd<0.75&&bird.pos.y-0.35<gy+1.6&&bird.pos.y>gy-0.5){if(damage(pick2(["Someone walked into you!","Watch where you're going!","Stepped on!"]))){
+        bird.grounded=false;bird.vy=5;bird.speed=Math.max(bird.speed,5);bird.yaw=Math.atan2(bx,bz);}}}
     if(w.splatT>0){w.splatT-=dt;if(w.splatT<=0)w.splat.visible=false;}
     const near=Math.abs(w.x-bird.pos.x)<240&&Math.abs(w.z-bird.pos.z)<240;
     w.g.visible=near;if(!near)continue;
@@ -1342,27 +1344,35 @@ if(TOWN)for(let i=0;i<8;i++){const male=i<3;const p=makePeafowl(male);const x=fl
   peafowl.push(Object.assign(p,{male,x,z,tx:x,tz:z,wait:R(0,3),face:R(0,6),phase:R(0,6),angry:0,screamCd:R(2,10),chasing:false}));}
 const _pp=new THREE.Vector3();
 function updatePeafowl(dt){
-  flock.t-=dt;if(flock.t<=0){flock.t=30+Math.random()*25;flock.x=lerp(PEA.x0+40,PEA.x1-40,Math.random());flock.z=lerp(PEA.z0+30,PEA.z1-30,Math.random());}
-  const b=bird,gB=Math.max(baseH(b.pos.x,b.pos.z),WATER_Y),hB=b.pos.y-0.35-gB,low=hB<3.5;
+  if(!NPCF){flock.t-=dt;if(flock.t<=0){flock.t=30+Math.random()*25;flock.x=lerp(PEA.x0+40,PEA.x1-40,Math.random());flock.z=lerp(PEA.z0+30,PEA.z1-30,Math.random());}}
+  const b=bird,gB=Math.max(baseH(b.pos.x,b.pos.z),WATER_Y),hB=b.pos.y-0.35-gB;const birds=NPCF||!peafowl.length?null:allBirds();
   for(const p of peafowl){
     const dx=b.pos.x-p.x,dz=b.pos.z-p.z,d=Math.hypot(dx,dz);
     p.angry-=dt;p.screamCd-=dt;
-    const inArea=b.pos.x>PEA.x0-30&&b.pos.x<PEA.x1+30&&b.pos.z>PEA.z0-30&&b.pos.z<PEA.z1+30;
-    const chase=running&&b.dazed<=0&&inArea&&((low&&d<22)||(p.angry>0&&d<50));
-    let tx,tz,sp;
-    if(chase){tx=b.pos.x;tz=b.pos.z;sp=p.male?4.6:4.2;if(!p.chasing){p.chasing=true;if(p.screamCd<=0){sfx.peacock(d);p.screamCd=4+Math.random()*5;}}}
-    else{p.chasing=false;
-      if(p.wait>0){p.wait-=dt;sp=0;tx=p.x;tz=p.z;}
-      else{tx=p.tx;tz=p.tz;sp=1.3;if(Math.hypot(tx-p.x,tz-p.z)<1){p.wait=1+Math.random()*3;p.tx=clamp(flock.x+(Math.random()-0.5)*34,PEA.x0,PEA.x1);p.tz=clamp(flock.z+(Math.random()-0.5)*34,PEA.z0,PEA.z1);}}
-      if(p.screamCd<=0&&d<110&&running){sfx.peacock(d);p.screamCd=10+Math.random()*16;}}
-    const mx=tx-p.x,mz=tz-p.z,md=Math.hypot(mx,mz);
-    if(sp>0&&md>0.6){p.x+=mx/md*sp*dt;p.z+=mz/md*sp*dt;p.face=Math.atan2(mx,mz);}
-    p.x=clamp(p.x,PEA.x0-10,PEA.x1+10);p.z=clamp(p.z,PEA.z0-10,PEA.z1+10);
-    const gy=baseH(p.x,p.z);_pp.set(p.x,gy+0.35,p.z);collide(_pp);p.x=_pp.x;p.z=_pp.z;
-    for(const w of walkers)if(w.runT<=0&&Math.abs(w.x-p.x)<6&&Math.abs(w.z-p.z)<6)w.runT=2.5;
+    if(!NPCF){
+      // chase the nearest bird flying low over their patch (or anyone close by once they're angry)
+      let tg=null,best=1e9;
+      for(const q of birds){if(q.dz>0)continue;if(!(q.x>PEA.x0-30&&q.x<PEA.x1+30&&q.z>PEA.z0-30&&q.z<PEA.z1+30))continue;
+        const qd=Math.hypot(q.x-p.x,q.z-p.z),qh=q.y-0.35-Math.max(baseH(q.x,q.z),WATER_Y);if(((qh<3.5&&qd<22)||(p.angry>0&&qd<50))&&qd<best){best=qd;tg=q;}}
+      let tx,tz,sp;
+      if(tg){tx=tg.x;tz=tg.z;sp=p.male?4.6:4.2;if(!p.chasing){p.chasing=true;if(p.screamCd<=0&&d<110){sfx.peacock(d);p.screamCd=4+Math.random()*5;}}}
+      else{p.chasing=false;
+        if(p.wait>0){p.wait-=dt;sp=0;tx=p.x;tz=p.z;}
+        else{tx=p.tx;tz=p.tz;sp=1.3;if(Math.hypot(tx-p.x,tz-p.z)<1){p.wait=1+Math.random()*3;p.tx=clamp(flock.x+(Math.random()-0.5)*34,PEA.x0,PEA.x1);p.tz=clamp(flock.z+(Math.random()-0.5)*34,PEA.z0,PEA.z1);}}
+        if(p.screamCd<=0&&d<110&&running){sfx.peacock(d);p.screamCd=10+Math.random()*16;}}
+      const mx=tx-p.x,mz=tz-p.z,md=Math.hypot(mx,mz);
+      if(sp>0&&md>0.6){p.x+=mx/md*sp*dt;p.z+=mz/md*sp*dt;p.face=Math.atan2(mx,mz);}
+      p.x=clamp(p.x,PEA.x0-10,PEA.x1+10);p.z=clamp(p.z,PEA.z0-10,PEA.z1+10);
+      _pp.set(p.x,baseH(p.x,p.z)+0.35,p.z);collide(_pp);p.x=_pp.x;p.z=_pp.z;
+      for(const w of walkers)if(w.runT<=0&&Math.abs(w.x-p.x)<6&&Math.abs(w.z-p.z)<6)w.runT=2.5;
+      p._mv=sp>0&&md>0.6?sp:0;
+    }else{
+      if(p.chasing&&!p._was&&p.screamCd<=0&&d<110){sfx.peacock(d);p.screamCd=4+Math.random()*5;}p._was=p.chasing;
+      if(!p.chasing&&p.screamCd<=0&&d<110&&running){sfx.peacock(d);p.screamCd=10+Math.random()*16;}}
+    const gy=baseH(p.x,p.z);
     if(running&&d<1.3&&hB<1.8){if(damage("A peacock pecked you!")){b.grounded=false;b.vy=6;b.speed=Math.max(b.speed,6);b.yaw=Math.atan2(dx,dz);sfx.peacock(0);}}
     const near=Math.abs(p.x-b.pos.x)<240&&Math.abs(p.z-b.pos.z)<240;p.g.visible=near;if(!near)continue;
-    const moving=sp>0&&md>0.6;p.phase+=dt*(moving?sp*4:0);
+    const moving=(p._mv||0)>0;p.phase+=dt*(moving?p._mv*4:0);
     p.g.position.set(p.x,gy,p.z);p.g.rotation.y+=wrapA(p.face-p.g.rotation.y)*Math.min(1,dt*7);
     p.legs[0].rotation.x=Math.sin(p.phase)*0.6;p.legs[1].rotation.x=-Math.sin(p.phase)*0.6;
     p.head.position.z=0.46+(moving?Math.sin(p.phase*2)*0.06:0);
@@ -1387,19 +1397,25 @@ function makeBear(){const g=new THREE.Group();const fur=BM(0x5a3a22,{roughness:1
   scene.add(g);return {g,legs,head};}
 const bear=!TOWN?null:Object.assign(makeBear(),{x:-380,z:40,tx:-370,tz:60,wait:2,face:0,phase:0,food:null,eat:0,stuck:0,roarCd:0});
 function updateBear(dt,t){if(!bear)return;const B=bear,b=bird;B.roarCd-=dt;
-  if(B.eat>0)B.eat-=dt;
-  else if(!B.food&&Math.random()<dt*0.25){const f=snacks.filter(s=>s.active&&s.type!=="fish"&&inForest(s.x,s.z)&&s.base-Math.max(baseH(s.x,s.z),WATER_Y)<1.4&&Math.hypot(s.x-B.x,s.z-B.z)<70);if(f.length)B.food=f[Math.floor(Math.random()*f.length)];}
-  let tx,tz,sp=0;
-  if(B.eat>0)sp=0;
-  else if(B.food){if(!B.food.active)B.food=null;else{tx=B.food.x;tz=B.food.z;sp=2.6;
-    if(Math.hypot(tx-B.x,tz-B.z)<1.9){const f=B.food;f.active=false;f.g.visible=false;f.respawn=45;B.eat=4;sp=0;B.food=null;
-      if(Math.hypot(b.pos.x-B.x,b.pos.z-B.z)<70&&running)toast("The bear ate the "+(f.type==="fries"?"fries":f.type)+"!",2000);}}}
-  else if(B.wait>0)B.wait-=dt;
-  else{tx=B.tx;tz=B.tz;sp=1.4;if(Math.hypot(tx-B.x,tz-B.z)<1.5){B.wait=2+Math.random()*7;B.tx=clamp(B.x+(Math.random()-0.5)*90,FOREST.x0,FOREST.x1);B.tz=clamp(B.z+(Math.random()-0.5)*90,FOREST.z0,FOREST.z1);const r=Math.hypot(B.tx,B.tz);if(r>520){B.tx*=520/r;B.tz*=520/r;}}}
-  const ox=B.x,oz=B.z;
-  if(sp>0&&tx!==undefined){const dx=tx-B.x,dz=tz-B.z,d=Math.hypot(dx,dz);if(d>0.5){B.x+=dx/d*sp*dt;B.z+=dz/d*sp*dt;B.face=Math.atan2(dx,dz);}}
-  const gy=baseH(B.x,B.z);_pp.set(B.x,gy+0.35,B.z);collide(_pp);B.x=_pp.x;B.z=_pp.z;
-  if(sp>0){if(Math.hypot(B.x-ox,B.z-oz)<sp*dt*0.3)B.stuck+=dt;else B.stuck=0;if(B.stuck>3){B.stuck=0;B.food=null;B.wait=0;B.tx=B.x+(Math.random()-0.5)*60;B.tz=B.z+(Math.random()-0.5)*60;}}
+  let sp=0;
+  if(NPCF){sp=B._sp||0;if(B.eat>0)B.eat-=dt;}
+  else{
+    if(B.eat>0)B.eat-=dt;
+    else if(!B.food&&Math.random()<dt*0.25){const f=snacks.filter(s=>s.active&&s.type!=="fish"&&inForest(s.x,s.z)&&s.base-Math.max(baseH(s.x,s.z),WATER_Y)<1.4&&Math.hypot(s.x-B.x,s.z-B.z)<70);if(f.length)B.food=f[Math.floor(Math.random()*f.length)];}
+    let tx,tz;
+    if(B.eat>0)sp=0;
+    else if(B.food){if(!B.food.active)B.food=null;else{tx=B.food.x;tz=B.food.z;sp=2.6;
+      if(Math.hypot(tx-B.x,tz-B.z)<1.9){const f=B.food;f.active=false;f.g.visible=false;f.respawn=45;B.eat=4;sp=0;B.food=null;
+        if(NET)NET.send({t:"eat",i:snacks.indexOf(f),by:"bear"});
+        if(Math.hypot(b.pos.x-B.x,b.pos.z-B.z)<70&&running)toast("The bear ate the "+(f.type==="fries"?"fries":f.type)+"!",2000);}}}
+    else if(B.wait>0)B.wait-=dt;
+    else{tx=B.tx;tz=B.tz;sp=1.4;if(Math.hypot(tx-B.x,tz-B.z)<1.5){B.wait=2+Math.random()*7;B.tx=clamp(B.x+(Math.random()-0.5)*90,FOREST.x0,FOREST.x1);B.tz=clamp(B.z+(Math.random()-0.5)*90,FOREST.z0,FOREST.z1);const r=Math.hypot(B.tx,B.tz);if(r>520){B.tx*=520/r;B.tz*=520/r;}}}
+    const ox=B.x,oz=B.z;
+    if(sp>0&&tx!==undefined){const dx=tx-B.x,dz=tz-B.z,d=Math.hypot(dx,dz);if(d>0.5){B.x+=dx/d*sp*dt;B.z+=dz/d*sp*dt;B.face=Math.atan2(dx,dz);}}
+    _pp.set(B.x,baseH(B.x,B.z)+0.35,B.z);collide(_pp);B.x=_pp.x;B.z=_pp.z;
+    if(sp>0){if(Math.hypot(B.x-ox,B.z-oz)<sp*dt*0.3)B.stuck+=dt;else B.stuck=0;if(B.stuck>3){B.stuck=0;B.food=null;B.wait=0;B.tx=B.x+(Math.random()-0.5)*60;B.tz=B.z+(Math.random()-0.5)*60;}}
+    B._sp=sp;}
+  const gy=baseH(B.x,B.z);
   if(running&&b.dazed<=0){const dx=b.pos.x-B.x,dz=b.pos.z-B.z,d=Math.hypot(dx,dz),hB=b.pos.y-0.35-gy;
     if(d<2.1&&hB<2.5&&hB>-0.5&&damage("You ran into a bear!")){crash();b.grounded=false;b.vy=6;b.speed=Math.max(b.speed,6);b.yaw=Math.atan2(dx,dz);if(B.roarCd<=0){sfx.roar(0);B.roarCd=3;}}}
   const near=Math.abs(B.x-b.pos.x)<260&&Math.abs(B.z-b.pos.z)<260;B.g.visible=near;if(!near)return;
@@ -1429,25 +1445,54 @@ function makeTruck(col){const g=new THREE.Group(),paint=BM(col,{roughness:0.5,me
   for(const z of [3.8,-0.5,-3.5,-4.7])for(const x of [-1.15,1.15]){const w=mesh(new THREE.CylinderGeometry(0.5,0.5,0.4,10),tire,x,0.5,z,g);w.rotation.z=Math.PI/2;}
   for(const sx of [-0.8,0.8])mesh(new THREE.BoxGeometry(0.4,0.2,0.06),M(0xfff4c2,{emissive:0xfff0a0,emissiveIntensity:0.8}),sx,1.0,4.93,g);
   g.visible=false;scene.add(g);return g;}
-const cars=[];for(let i=0;i<12;i++)cars.push({g:IND?makeTruck(pick([0xd64f3e,0xf2c14e,0xe9e4da,0x3f7fbf,0x5d6a52])):makeCar(CAR_COLS[i%CAR_COLS.length]),half:IND?6:2.5,active:false,wait:2+i*1.5,road:null,dir:1,u:0,speed:10,honk:0});
+const cars=[];for(let i=0;i<12;i++)cars.push({g:IND?makeTruck(pick([0xd64f3e,0xf2c14e,0xe9e4da,0x3f7fbf,0x5d6a52])):makeCar(CAR_COLS[i%CAR_COLS.length]),half:IND?6:2.5,active:false,wait:1+i*1.2,ri:0,dir:1,u:0,speed:10,honk:0,far:0,px:null,pz:null,ox:0,oz:0,yaw:0,fx:0,fz:1,x:0,z:0});
 if(IND){const pk=[0xf4f1ea,0xd64f3e,0x2f3b44,0x8a9aa8,0xf4f1ea,0x3f7fbf];for(let i=0;i<10;i++){const c=makeCar(pk[i%pk.length]);c.visible=true;c.position.set(178+(i%5)*5,ROAD_Y-0.04,236-Math.floor(i/5)*9);c.rotation.y=Math.PI;addSolid(c.position.x-1.1,c.position.x+1.1,c.position.z-2.2,c.position.z+2.2,ROAD_Y+1.65);}}
 function roadNear(r,x,z){return r.axis==="x"?Math.hypot(x-r.c,z-clamp(z,r.lo,r.hi)):Math.hypot(z-r.c,x-clamp(x,r.lo,r.hi));}
-function updateCars(dt){const b=bird;
+// Junctions: where a north-south road (axis "x", runs along z) meets an east-west road (axis "z", runs along x).
+// A side street that stops just short of a main road is stretched to meet it.
+for(const r of ROADS)r.nodes=[];
+ROADS.forEach((a,ai)=>{if(a.axis!=="x")return;ROADS.forEach((b,bi)=>{if(b.axis!=="z")return;const T=7;
+  if(b.c>=a.lo-T&&b.c<=a.hi+T&&a.c>=b.lo-T&&a.c<=b.hi+T){a.lo=Math.min(a.lo,b.c);a.hi=Math.max(a.hi,b.c);b.lo=Math.min(b.lo,a.c);b.hi=Math.max(b.hi,a.c);
+    a.nodes.push({u:b.c,o:bi,ou:a.c});b.nodes.push({u:a.c,o:ai,ou:b.c});}});});
+for(const r of ROADS)r.nodes.sort((p,q)=>p.u-q.u);
+// short stubs past the last junction (under 25 m) aren't worth driving into: cars turn at the junction instead
+for(const r of ROADS)if(r.nodes.length){const f=r.nodes[0].u,l=r.nodes[r.nodes.length-1].u;if(f-r.lo>0&&f-r.lo<25)r.lo=f;if(r.hi-l>0&&r.hi-l<25)r.hi=l;}
+function carPos(c){const r=ROADS[c.ri];return r.axis==="x"?[r.c-r.lane*c.dir,c.u,0,c.dir]:[c.u,r.c+r.lane*c.dir,c.dir,0];}
+// Put a car on a road a little way from someone, out of sight of everyone
+function carSpawn(c,birds){if(!birds.length||!ROADS.length)return false;const q=birds[Math.floor(Math.random()*birds.length)];
+  const cand=[];ROADS.forEach((r,i)=>{if(roadNear(r,q.x,q.z)<250)cand.push(i);});if(!cand.length)return false;
+  for(let k=0;k<14;k++){const ri=cand[Math.floor(Math.random()*cand.length)],r=ROADS[ri],u=lerp(r.lo,r.hi,Math.random()),x=r.axis==="x"?r.c:u,z=r.axis==="x"?u:r.c;
+    const d=Math.hypot(x-q.x,z-q.z);if(d>140&&d<250&&birds.every(o=>Math.hypot(x-o.x,z-o.z)>110)){c.ri=ri;c.u=u;c.dir=Math.random()<0.5?1:-1;c.speed=9+Math.random()*5;c.active=true;c.px=null;c.far=0;return true;}}
+  return false;}
+// Drive along; at a junction maybe turn (always turn where the road ends at a T); U-turn at a dead end
+function carStep(c,dt){const r=ROADS[c.ri],nu=c.u+c.dir*c.speed*dt;
+  for(const n of r.nodes){if((n.u-c.u)*c.dir>1e-4&&(n.u-nu)*c.dir<=0){
+      const o=ROADS[n.o],canP=o.hi-n.ou>12,canM=n.ou-o.lo>12,ahead=c.dir>0?r.hi-n.u:n.u-r.lo;
+      if((canP||canM)&&(ahead<8||Math.random()<0.4)){c.ri=n.o;c.u=n.ou;c.dir=canP&&canM?(Math.random()<0.5?1:-1):canP?1:-1;return;}
+      break;}}
+  c.u=nu;if(c.u>=r.hi){c.u=r.hi;c.dir=-1;}else if(c.u<=r.lo){c.u=r.lo;c.dir=1;}}
+function updateCars(dt){const b=bird;let birds=null;
   for(const c of cars){
-    if(!c.active){c.wait-=dt;if(c.wait>0)continue;
-      const cand=ROADS.filter(r=>roadNear(r,b.pos.x,b.pos.z)<220);if(!cand.length){c.wait=3;continue;}
-      c.road=cand[Math.floor(Math.random()*cand.length)];c.dir=Math.random()<0.5?1:-1;c.u=c.dir>0?c.road.lo:c.road.hi;c.speed=9+Math.random()*5;c.active=true;}
-    const r=c.road;c.u+=c.dir*c.speed*dt;
-    if(c.u<r.lo-5||c.u>r.hi+5){c.active=false;c.g.visible=false;c.wait=1+Math.random()*9;continue;}
-    let x,z,fx,fz;
-    if(r.axis==="x"){x=r.c-r.lane*c.dir;z=c.u;fx=0;fz=c.dir;}else{z=r.c+r.lane*c.dir;x=c.u;fx=c.dir;fz=0;}
-    c.x=x;c.z=z;c.g.position.set(x,ROAD_Y,z);c.g.rotation.y=Math.atan2(fx,fz);
-    c.g.visible=Math.abs(x-b.pos.x)<300&&Math.abs(z-b.pos.z)<300;
+    if(!NPCF){
+      if(!c.active){c.wait-=dt;c.g.visible=false;if(c.wait>0)continue;birds=birds||allBirds(true);if(!carSpawn(c,birds)){c.wait=2;continue;}}
+      else{carStep(c,dt);birds=birds||allBirds(true);const [x,z]=carPos(c);
+        if(birds.every(q=>Math.abs(q.x-x)>340||Math.abs(q.z-z)>340)){c.far+=dt;if(c.far>3){c.active=false;c.wait=1+Math.random()*4;c.g.visible=false;continue;}}else c.far=0;}}
+    else{if(!c.active){c.g.visible=false;c.px=null;continue;}const r=ROADS[c.ri];c.u=clamp(c.u+c.dir*c.speed*dt,r.lo,r.hi);}
+    // smooth out turns, U-turns and corrections from the room so cars swing round instead of jumping
+    const [x,z,fx,fz]=carPos(c);
+    if(c.px===null){c.ox=c.oz=0;c.yaw=Math.atan2(fx,fz);c.vx0=x;c.vz0=z;}else{c.ox+=c.px+c.lvx*dt-x;c.oz+=c.pz+c.lvz*dt-z;}
+    const kd=Math.exp(-3.5*dt);c.ox*=kd;c.oz*=kd;if(c.ox*c.ox+c.oz*c.oz>900){c.ox=c.oz=0;}
+    c.px=x;c.pz=z;c.lvx=fx*c.speed;c.lvz=fz*c.speed;
+    const vx=x+c.ox,vz=z+c.oz,mvx=vx-c.vx0,mvz=vz-c.vz0;c.vx0=vx;c.vz0=vz;
+    if(mvx*mvx+mvz*mvz>1e-6)c.yaw+=wrapA(Math.atan2(mvx,mvz)-c.yaw)*Math.min(1,dt*9);
+    c.x=vx;c.z=vz;c.fx=Math.sin(c.yaw);c.fz=Math.cos(c.yaw);
+    c.g.position.set(vx,ROAD_Y,vz);c.g.rotation.y=c.yaw;
+    c.g.visible=Math.abs(vx-b.pos.x)<300&&Math.abs(vz-b.pos.z)<300;
     if(!running||b.dazed>0)continue;
-    const rx=b.pos.x-x,rz=b.pos.z-z,along=rx*fx+rz*fz,side=Math.abs(rx*fz-rz*fx),low=b.pos.y-0.35<ROAD_Y+1.9;
+    const FX=c.fx,FZ=c.fz,rx=b.pos.x-vx,rz=b.pos.z-vz,along=rx*FX+rz*FZ,side=Math.abs(rx*FZ-rz*FX),low=b.pos.y-0.35<ROAD_Y+1.9;
     c.honk-=dt;
     if(low&&along>c.half-0.5&&along<c.half+18&&side<2.4&&c.honk<=0){c.honk=2.5;sfx.honk(Math.hypot(rx,rz));}
-    if(low&&Math.abs(along)<c.half&&side<1.4){if(damage(IND?"Hit by a truck!":"Hit by a car!")){crash();b.grounded=false;b.vy=7;b.speed=Math.max(b.speed,9);b.yaw=Math.atan2(fx,fz)+(Math.random()-0.5)*0.8;b.pos.y=Math.max(b.pos.y,ROAD_Y+1.2);}}
+    if(low&&Math.abs(along)<c.half&&side<1.4){if(damage(IND?"Hit by a truck!":"Hit by a car!")){crash();b.grounded=false;b.vy=7;b.speed=Math.max(b.speed,9);b.yaw=c.yaw+(Math.random()-0.5)*0.8;b.pos.y=Math.max(b.pos.y,ROAD_Y+1.2);}}
   }
 }
 
@@ -1456,17 +1501,19 @@ const GULL_SP={scale:0.5,look:{back:0xdfe3e6,belly:0xf7f8f8,chest:0xf7f8f8,neck:
   wing:0xb9c1c8,sec:0xaeb6bd,prim:0x22262b,tail:0xf2f3f4,band:0xe8eaec,tailLen:0.5,legs:0xe6b85c,legLen:0.28,neckUp:0,neckFwd:0,hs:0.95,span:1.35,dihedral:0.1}};
 const gulls=[],crabs=[];
 if(BEACH){for(let i=0;i<8;i++){const m=makeBird(GULL_SP);m.legs.rotation.x=-1.3;gulls.push({m,cx:R(-380,260),cz:R(85,175),r:R(25,60),a:R(0,6.28),h:R(18,34),spd:R(0.25,0.4)*(rand()<0.5?-1:1),mode:"circle",tgt:null,x:0,y:0,z:0,cd:R(6,20),ph:R(0,6)});}}
-function updateGulls(dt,t){const b=bird;
+function updateGulls(dt,t){const b=bird;let birds=null;
   for(const g of gulls){
-    if(g.mode==="circle"){g.a+=g.spd*dt;const tx=g.cx+Math.cos(g.a)*g.r,tz=g.cz+Math.sin(g.a)*g.r,ty=g.h+Math.sin(t*0.5+g.ph)*2;
-      if(g.x===0&&g.z===0){g.x=tx;g.y=ty;g.z=tz;}const k=Math.min(1,dt*2);g.x+=(tx-g.x)*k;g.y+=(ty-g.y)*k;g.z+=(tz-g.z)*k;
-      g.cd-=dt;if(g.cd<=0&&running){g.cd=12+Math.random()*20;
-        const cand=snacks.filter(s=>s.active&&s.type!=="fish"&&Math.hypot(s.x-b.pos.x,s.z-b.pos.z)<90&&Math.hypot(s.x-g.x,s.z-g.z)<240);
-        if(cand.length&&!gulls.some(o=>o!==g&&o.mode==="dive")){g.tgt=cand[Math.floor(Math.random()*cand.length)];g.mode="dive";sfx.gull(Math.hypot(g.x-b.pos.x,g.z-b.pos.z));}}}
-    else if(g.mode==="dive"){const s=g.tgt;if(!s.active)g.mode="climb";else{const dx=s.x-g.x,dy=s.g.position.y+0.3-g.y,dz=s.z-g.z,d=Math.hypot(dx,dy,dz);
-      if(d<1.5){s.active=false;s.g.visible=false;s.respawn=45;g.mode="climb";const db=Math.hypot(b.pos.x-g.x,b.pos.z-g.z);if(db<80)toast("A seagull stole the "+(s.type==="fries"?"fries":s.type)+"!",2000);sfx.gull(db);}
-      else{const v=Math.min(16,d*3);g.x+=dx/d*v*dt;g.y+=dy/d*v*dt;g.z+=dz/d*v*dt;}}}
-    else{const tx=g.cx+Math.cos(g.a)*g.r,tz=g.cz+Math.sin(g.a)*g.r,dx=tx-g.x,dy=g.h-g.y,dz=tz-g.z,d=Math.hypot(dx,dy,dz);if(d<3)g.mode="circle";else{g.x+=dx/d*12*dt;g.y+=dy/d*12*dt;g.z+=dz/d*12*dt;}}
+    if(!NPCF){
+      if(g.mode==="circle"){g.a+=g.spd*dt;const tx=g.cx+Math.cos(g.a)*g.r,tz=g.cz+Math.sin(g.a)*g.r,ty=g.h+Math.sin(t*0.5+g.ph)*2;
+        if(g.x===0&&g.z===0){g.x=tx;g.y=ty;g.z=tz;}const k=Math.min(1,dt*2);g.x+=(tx-g.x)*k;g.y+=(ty-g.y)*k;g.z+=(tz-g.z)*k;
+        g.cd-=dt;if(g.cd<=0){g.cd=12+Math.random()*20;birds=birds||allBirds();
+          const cand=snacks.filter(s=>s.active&&s.type!=="fish"&&birds.some(q=>Math.hypot(s.x-q.x,s.z-q.z)<90)&&Math.hypot(s.x-g.x,s.z-g.z)<240);
+          if(cand.length&&!gulls.some(o=>o!==g&&o.mode==="dive")){g.tgt=cand[Math.floor(Math.random()*cand.length)];g.mode="dive";sfx.gull(Math.hypot(g.x-b.pos.x,g.z-b.pos.z));}}}
+      else if(g.mode==="dive"){const s=g.tgt;if(!s||!s.active)g.mode="climb";else{const dx=s.x-g.x,dy=s.g.position.y+0.3-g.y,dz=s.z-g.z,d=Math.hypot(dx,dy,dz);
+        if(d<1.5){s.active=false;s.g.visible=false;s.respawn=45;g.mode="climb";if(NET)NET.send({t:"eat",i:snacks.indexOf(s),by:"gull"});
+          const db=Math.hypot(b.pos.x-g.x,b.pos.z-g.z);if(db<80)toast("A seagull stole the "+(s.type==="fries"?"fries":s.type)+"!",2000);sfx.gull(db);}
+        else{const v=Math.min(16,d*3);g.x+=dx/d*v*dt;g.y+=dy/d*v*dt;g.z+=dz/d*v*dt;}}}
+      else{const tx=g.cx+Math.cos(g.a)*g.r,tz=g.cz+Math.sin(g.a)*g.r,dx=tx-g.x,dy=g.h-g.y,dz=tz-g.z,d=Math.hypot(dx,dy,dz);if(d<3)g.mode="circle";else{g.x+=dx/d*12*dt;g.y+=dy/d*12*dt;g.z+=dz/d*12*dt;}}}
     const mvx=g.x-(g.px??g.x),mvy=g.y-(g.py??g.y),mvz=g.z-(g.pz??g.z);g.px=g.x;g.py=g.y;g.pz=g.z;const hs=Math.hypot(mvx,mvz);
     if(hs>1e-4){g.yaw=Math.atan2(mvx,mvz);g.pitch=Math.atan2(mvy,hs);}
     const m=g.m;m.g.visible=Math.abs(g.x-b.pos.x)<350&&Math.abs(g.z-b.pos.z)<350;if(!m.g.visible)continue;
@@ -1481,7 +1528,7 @@ if(STREAM&&BEACH)for(let i=0;i<7;i++){const m=makeBird(i%2?DUCK_HEN:DUCK_SP);m.l
   const s0=R(0.08,0.85);ducks.push({m,s:s0,home:s0,dir:rand()<0.5?1:-1,side:R(-1.5,1.5),ph:R(0,6),quack:R(5,20)});}
 function duckPos(d){const N=STREAM.N,f=clamp(d.s,0,1)*N,i=Math.min(N-1,Math.floor(f)),t=f-i,X=STREAM.X,Z=STREAM.Z;const x=lerp(X[i],X[i+1],t),z=lerp(Z[i],Z[i+1],t),tx=X[i+1]-X[i],tz=Z[i+1]-Z[i],l=Math.hypot(tx,tz)||1;
   return {x:x-tz/l*d.side,z:z+tx/l*d.side,yaw:Math.atan2(tx*d.dir,tz*d.dir)};}
-function updateDucks(dt,t){const b=bird;for(const d of ducks){d.s+=d.dir*dt*0.0016;if(Math.abs(d.s-d.home)>0.03){d.dir*=-1;}d.side+=Math.sin(t*0.3+d.ph)*dt*0.3;d.side=clamp(d.side,-2.5,2.5);
+function updateDucks(dt,t){const b=bird;for(const d of ducks){if(!NPCF){d.s+=d.dir*dt*0.0016;if(Math.abs(d.s-d.home)>0.03){d.dir*=-1;}d.side+=Math.sin(t*0.3+d.ph)*dt*0.3;d.side=clamp(d.side,-2.5,2.5);}
   const p=duckPos(d);d.x=p.x;d.z=p.z;const y=streamY(d.s);d.m.g.visible=Math.abs(p.x-b.pos.x)<220&&Math.abs(p.z-b.pos.z)<220;if(!d.m.g.visible)continue;
   d.m.g.position.set(p.x,y+0.18+Math.sin(t*2+d.ph)*0.03,p.z);d.m.g.rotation.set(0,p.yaw,Math.sin(t*1.6+d.ph)*0.05,"YXZ");
   d.quack-=dt;if(d.quack<=0){d.quack=8+Math.random()*20;const dd=Math.hypot(b.pos.x-p.x,b.pos.z-p.z);if(dd<45&&running)sfx.quack(dd);}}}
@@ -1494,12 +1541,16 @@ function makeCrab(){const g=new THREE.Group(),sh=BM(0xd2442c,{roughness:0.6}),dk
     mesh(new THREE.CylinderGeometry(0.02,0.02,0.18,4),dk,sx*0.12,0.45,0.25,g);mesh(new THREE.SphereGeometry(0.05,6,4),blk,sx*0.12,0.55,0.25,g);}
   g.scale.setScalar(1.2);scene.add(g);return g;}
 if(BEACH)for(let i=0;i<8;i++){const x=R(-400,300);if(Math.abs(x-PIER.x)<6)continue;crabs.push({g:makeCrab(),hx:x,x,z:Lz(x)-R(3,9),dir:rand()<0.5?1:-1,wait:0,ph:R(0,6),angry:0,mutter:0});}
-function updateCrabs(dt,t){const b=bird;for(const c of crabs){
-  if(c.angry>0){c.angry-=dt;c.wait=0;
-    // stomp around in a huff, scuttling after the bird if it's on the sand nearby
-    const dx=b.pos.x-c.x,ad=Math.abs(dx);if(ad<14&&Math.abs(b.pos.z-c.z)<10&&b.pos.y-baseH(b.pos.x,b.pos.z)<4)c.x+=Math.sign(dx)*Math.min(ad,3.4*dt);else c.x+=Math.sin(t*9+c.ph)*2.5*dt;
-    c.x=clamp(c.x,c.hx-12,c.hx+12);c.mutter-=dt;if(c.mutter<=0&&c.angry>0.6){c.mutter=0.9+Math.random()*0.8;sfx.crab(Math.hypot(b.pos.x-c.x,b.pos.z-c.z));}}
-  else if(c.wait>0)c.wait-=dt;else{c.x+=c.dir*1.6*dt;if(Math.abs(c.x-c.hx)>6){c.dir*=-1;c.wait=1+Math.random()*3;}}
+function updateCrabs(dt,t){const b=bird;let birds=null;for(const c of crabs){
+  if(!NPCF){
+    if(c.angry>0){c.angry-=dt;c.wait=0;
+      // stomp around in a huff, scuttling after the nearest bird on the sand nearby
+      birds=birds||allBirds();let q=null,qd=1e9;for(const o of birds){const ad=Math.abs(o.x-c.x);if(ad<14&&Math.abs(o.z-c.z)<10&&o.y-baseH(o.x,o.z)<4&&ad<qd){qd=ad;q=o;}}
+      if(q){const dx=q.x-c.x;c.x+=Math.sign(dx)*Math.min(Math.abs(dx),3.4*dt);}else c.x+=Math.sin(t*9+c.ph)*2.5*dt;
+      c.x=clamp(c.x,c.hx-12,c.hx+12);}
+    else if(c.wait>0)c.wait-=dt;else{c.x+=c.dir*1.6*dt;if(Math.abs(c.x-c.hx)>6){c.dir*=-1;c.wait=1+Math.random()*3;}}}
+  else c.angry-=dt;
+  if(c.angry>0.6){c.mutter-=dt;if(c.mutter<=0){c.mutter=0.9+Math.random()*0.8;sfx.crab(Math.hypot(b.pos.x-c.x,b.pos.z-c.z));}}
   const gy=Math.max(baseH(c.x,c.z),WATER_Y);c.g.visible=Math.abs(c.x-b.pos.x)<200&&Math.abs(c.z-b.pos.z)<200;
   const ang=c.angry>0;c.g.position.set(c.x,gy+(ang?Math.abs(Math.sin(t*18+c.ph))*0.18:c.wait>0?0:Math.abs(Math.sin(t*14+c.ph))*0.04),c.z);
   c.g.rotation.z=ang?Math.sin(t*11+c.ph)*0.18:0;
@@ -1610,22 +1661,23 @@ function addRipple(x,z,y){const m=new THREE.Mesh(rippleGeo,new THREE.MeshBasicMa
 function updatePoops(dt){poopCd-=dt;
   for(let i=poops.length-1;i>=0;i--){const p=poops[i];p.v.y-=22*dt;p.m.position.addScaledVector(p.v,dt);const {x,y,z}=p.m.position;let done=false;
     if(!p.remote&&NET){const who=NET.hitTest(x,y,z);if(who){stats.hits++;sfx.splat();toast("You pooped on "+who+"!",1600);done=true;}}
-    if(!done&&!p.remote)for(const w of walkers){const by=w.route.lie?baseH(w.x,w.z):wY(w),lie=w.route.lie;if(Math.hypot(x-w.x,z-w.z)<1.4&&y>by+(lie?-0.3:0.8)&&y<by+(lie?1.3:2.4)){w.hitT=1.3;w.runT=3.2;w.splat.visible=true;w.splatT=25;stats.hits++;sfx.splat();w.voice=w.voice||(110+Math.random()*150);sfx.ugh(w.voice,Math.hypot(bird.pos.x-w.x,bird.pos.z-w.z));toast(pick(["Direct hit!","Bullseye!","Right on the head!","Splat!"]));done=true;break;}}
-    if(!done&&!p.remote&&bear){const by=baseH(bear.x,bear.z);if(Math.hypot(x-bear.x,z-bear.z)<1.9&&y>by+0.5&&y<by+2.6){stats.hits++;sfx.splat();if(bear.roarCd<=0){sfx.roar(Math.hypot(bird.pos.x-bear.x,bird.pos.z-bear.z));bear.roarCd=3;}bear.eat=1.5;toast("You pooped on the bear. It is not amused.",2200);done=true;}}
-    if(!done&&!p.remote)for(const dk of ducks){if(dk.x!==undefined&&Math.hypot(x-dk.x,z-dk.z)<1.1&&y<streamY(dk.s)+1.2){stats.hits++;sfx.splat();sfx.quack(0);toast("You pooped on a duck. Quack!",1800);done=true;break;}}
-    if(!done&&!p.remote)for(const c of crabs){const by=Math.max(baseH(c.x,c.z),WATER_Y);if(Math.hypot(x-c.x,z-c.z)<1.1&&y>by-0.2&&y<by+1.0){stats.hits++;sfx.splat();sfx.crab(0,true);
-      if(c.angry<=0)toast(pick(["You pooped on a crab. It's furious!","The crab is snapping mad!","Pinchy is not happy."]),2000);c.angry=7;c.mutter=1;
+    const mine=!p.remote,dl=(X,Z)=>mine?0:Math.hypot(bird.pos.x-X,bird.pos.z-Z),say=(msg,dur)=>{if(mine){stats.hits++;toast(msg,dur);}};
+    if(!done)for(const w of walkers){const by=w.route.lie?baseH(w.x,w.z):wY(w),lie=w.route.lie;if(Math.hypot(x-w.x,z-w.z)<1.4&&y>by+(lie?-0.3:0.8)&&y<by+(lie?1.3:2.4)){w.hitT=1.3;w.runT=3.2;w.splat.visible=true;w.splatT=25;if(mine)sfx.splat();w.voice=w.voice||(110+Math.random()*150);sfx.ugh(w.voice,Math.hypot(bird.pos.x-w.x,bird.pos.z-w.z));say(pick(["Direct hit!","Bullseye!","Right on the head!","Splat!"]));done=true;break;}}
+    if(!done&&bear){const by=baseH(bear.x,bear.z);if(Math.hypot(x-bear.x,z-bear.z)<1.9&&y>by+0.5&&y<by+2.6){if(mine)sfx.splat();if(bear.roarCd<=0){sfx.roar(Math.hypot(bird.pos.x-bear.x,bird.pos.z-bear.z));bear.roarCd=3;}bear.eat=1.5;say("You pooped on the bear. It is not amused.",2200);done=true;}}
+    if(!done)for(const dk of ducks){if(dk.x!==undefined&&Math.hypot(x-dk.x,z-dk.z)<1.1&&y<streamY(dk.s)+1.2){if(mine)sfx.splat();sfx.quack(dl(dk.x,dk.z));say("You pooped on a duck. Quack!",1800);done=true;break;}}
+    if(!done)for(const c of crabs){const by=Math.max(baseH(c.x,c.z),WATER_Y);if(Math.hypot(x-c.x,z-c.z)<1.1&&y>by-0.2&&y<by+1.0){if(mine)sfx.splat();sfx.crab(dl(c.x,c.z),true);
+      if(c.angry<=0&&mine)toast(pick(["You pooped on a crab. It's furious!","The crab is snapping mad!","Pinchy is not happy."]),2000);if(mine)stats.hits++;c.angry=7;c.mutter=1;
       const sp=new THREE.Mesh(splatGeos[0],splatMat);sp.scale.setScalar(0.22);sp.position.y=0.42;c.g.add(sp);setTimeout(()=>c.g.remove(sp),20000);done=true;break;}}
-    if(!done&&!p.remote)for(const g of gulls){if(Math.hypot(x-g.x,z-g.z,y-g.y)<1.0){stats.hits++;sfx.splat();sfx.gull(0);toast("You pooped on a seagull. It squawks at you!",2000);
+    if(!done)for(const g of gulls){if(Math.hypot(x-g.x,z-g.z,y-g.y)<1.0){if(mine)sfx.splat();sfx.gull(dl(g.x,g.z));say("You pooped on a seagull. It squawks at you!",2000);
       g.mode="climb";g.cd=Math.max(g.cd,8);done=true;break;}}
-    if(!done&&!p.remote)for(const car of cars){if(!car.active)continue;
+    if(!done)for(const car of cars){if(!car.active)continue;
       if(car.topY===undefined){car.g.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(car.g);car.topY=bb.max.y-car.g.position.y;}
-      const dx=x-car.x,dz=z-car.z,fx=car.road.axis==="x"?0:1,fz=car.road.axis==="x"?1:0,along=Math.abs(dx*fx+dz*fz),side=Math.abs(dx*fz-dz*fx);
-      if(along<car.half+0.2&&side<1.4&&y>ROAD_Y&&y<ROAD_Y+car.topY+0.3){stats.hits++;sfx.splat();car.honk=3;sfx.angryHonk(Math.hypot(bird.pos.x-car.x,bird.pos.z-car.z),IND);
-        toast(pick(IND?["You pooped on a truck. HOOONK!","The trucker is not impressed.","Splat! The truck lays on the horn."]:["You pooped on a car. HONK HONK!","Right on the windshield!","The driver is furious!"]),2000);
+      const dx=x-car.x,dz=z-car.z,fx=car.fx,fz=car.fz,along=Math.abs(dx*fx+dz*fz),side=Math.abs(dx*fz-dz*fx);
+      if(along<car.half+0.2&&side<1.4&&y>ROAD_Y&&y<ROAD_Y+car.topY+0.3){if(mine)sfx.splat();car.honk=3;sfx.angryHonk(Math.hypot(bird.pos.x-car.x,bird.pos.z-car.z),IND);
+        say(pick(IND?["You pooped on a truck. HOOONK!","The trucker is not impressed.","Splat! The truck lays on the horn."]:["You pooped on a car. HONK HONK!","Right on the windshield!","The driver is furious!"]),2000);
         const sp=new THREE.Mesh(splatGeos[Math.floor(Math.random()*6)],splatMat);sp.scale.setScalar(IND?0.5:0.35);sp.position.set((Math.random()-0.5)*0.6,car.topY+0.03,(Math.random()-0.5)*car.half*0.6);car.g.add(sp);
         (car.splats||(car.splats=[])).push(sp);if(car.splats.length>3)car.g.remove(car.splats.shift());done=true;break;}}
-    if(!done&&!p.remote)for(const pf of peafowl){const by=baseH(pf.x,pf.z);if(Math.hypot(x-pf.x,z-pf.z)<1.4&&y>by+0.4&&y<by+2.0){pf.angry=12;stats.hits++;sfx.hit();sfx.peacock(0);toast("You pooped on a peacock. Run!",2000);done=true;break;}}
+    if(!done)for(const pf of peafowl){const by=baseH(pf.x,pf.z);if(Math.hypot(x-pf.x,z-pf.z)<1.4&&y>by+0.4&&y<by+2.0){pf.angry=12;if(mine)sfx.hit();sfx.peacock(dl(pf.x,pf.z));say("You pooped on a peacock. Run!",2000);done=true;break;}}
     if(!done){const s=surfaceAt(x,z,y);if(y<=s.h+0.05){if(s.kind==="water"){addRipple(x,z);if(!p.remote)sfx.plop();}else{addSplat(x,s.h,z);if(!p.remote)sfx.splat();}done=true;}}
     if(done){scene.remove(p.m);poops.splice(i,1);}}
   for(let i=falling.length-1;i>=0;i--){const f=falling[i];f.vy-=18*dt;f.m.position.y+=f.vy*dt;f.m.rotation.x+=dt*6;const s=surfaceAt(f.m.position.x,f.m.position.z,f.m.position.y);if(f.m.position.y<=s.h){scene.remove(f.m);falling.splice(i,1);}}
@@ -1633,6 +1685,12 @@ function updatePoops(dt){poopCd-=dt;
 
 /* ---------- Nest ---------- */
 var NET=null;
+var NPCF=false;   // true when another player in the room is running the people, animals and cars
+var CLOCK_OFF=0;  // ms to add to Date.now() to match the room server's clock
+const r1=v=>Math.round(v*10)/10;
+// Every bird the NPCs can react to: yours (while playing) plus the other players in the room
+function allBirds(always){const a=[];if(running||always)a.push({x:bird.pos.x,y:bird.pos.y,z:bird.pos.z,dz:bird.dazed});
+  if(NET)for(const o of NET.others.values())if(o.m.g.visible)a.push({x:o.b.pos.x,y:o.b.pos.y,z:o.b.pos.z,dz:o.b.dazed});return a;}
 const NEST_MAX=8,HATCH_T=15;let nest=null,nestG=null,nestEggs=[],nestChicks=[],cheepCd=0;store.set("nest",null);
 const beacon=new THREE.Mesh(new THREE.ConeGeometry(0.7,1.6,4),M(0xee8530,{emissive:0xee8530,emissiveIntensity:0.5}));beacon.rotation.x=Math.PI;beacon.visible=false;scene.add(beacon);
 function buildNest(){if(nestG){scene.remove(nestG);nestG=null;}if(NET)NET.nestChanged();if(!nest)return;
@@ -1789,7 +1847,9 @@ let lastTouchEnd=0;document.addEventListener("touchend",e=>{const n=Date.now();i
 document.addEventListener("dblclick",e=>e.preventDefault(),{passive:false});
 const joyEl=$("#joy"),knob=$("#knob");
 function moveJoy(e){const r=joyEl.getBoundingClientRect();let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);const max=r.width/2-16,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d;}
-  knob.style.transform="translate("+dx+"px,"+dy+"px)";joy.x=-dx/max;joy.y=-dy/max;if(Math.abs(joy.x)<0.12)joy.x=0;if(Math.abs(joy.y)<0.12)joy.y=0;}
+  knob.style.transform="translate("+dx+"px,"+dy+"px)";
+  const sh=v=>{const a=Math.abs(v);return a<0.15?0:Math.sign(v)*Math.min(1,(a-0.15)/0.6);};
+  joy.x=sh(-dx/max);joy.y=sh(-dy/max);if(Math.abs(joy.y)>0.55&&Math.abs(joy.x)<0.35)joy.x=0;if(Math.abs(joy.x)>0.55&&Math.abs(joy.y)<0.3)joy.y=0;}
 joyEl.addEventListener("pointerdown",e=>{joy.id=e.pointerId;try{joyEl.setPointerCapture(e.pointerId);}catch(_){}moveJoy(e);e.preventDefault();});
 joyEl.addEventListener("pointermove",e=>{if(e.pointerId===joy.id)moveJoy(e);});
 ["pointerup","pointercancel","lostpointercapture"].forEach(t=>joyEl.addEventListener(t,e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;knob.style.transform="";}}));
@@ -1892,7 +1952,8 @@ function drawCompass(c){const m=MS/2;c.save();c.translate(m,m);
   c.restore();}
 
 /* ---------- Bird update ---------- */
-function takeoff(){bird.grounded=false;bird.vy=Math.max(5.5,eff().flap*1.7);bird.speed=Math.max(bird.speed,7);bird.pitch=0.3;bird.flapCd=SP.flapCd;bird.flapT=0.35;sfx.flap();}
+function takeoff(){bird.grounded=false;bird.vy=Math.max(6.5,eff().flap*1.9);bird.speed=Math.max(bird.speed,2.5);bird.launch=0.6;bird.pitch=0.45;bird.flapCd=SP.flapCd;bird.flapT=0.35;sfx.flap();
+  if(isTouch()&&!store.get("tipLand")){store.set("tipLand",1);setTimeout(()=>toast("To land, pull the stick down as you get close. You'll settle onto roofs and branches",3600),900);}}
 function land(s){const b=bird;b.grounded=true;b.vy=0;b.speed=Math.min(b.speed*0.15,2);b.pos.y=s.h+0.35;b.kind=s.kind;b.tree=s.tree;b.cabin=s.cabin;if(b.tumble>0.35)b.tumble=0.35;
   if(s.kind==="water"){addRipple(b.pos.x,b.pos.z,s.h);sfx.splash();
     const tox=polluted(b.pos.x,b.pos.z);
@@ -1906,7 +1967,7 @@ function land(s){const b=bird;b.grounded=true;b.vy=0;b.speed=Math.min(b.speed*0.
   checkStickPickup();checkNestDelivery();}
 const _f=new THREE.Vector3();
 function updateBird(dt){
-  const b=bird,E=eff();let inp=readInput();b.flapCd-=dt;b.invuln-=dt;
+  const b=bird,E=eff();let inp=readInput();b.flapCd-=dt;b.invuln-=dt;if(b.soft>0)b.soft-=dt;
   if(b.tumble>0){b.tumble-=dt;inp={turn:0,fwd:0,flap:false};}
   for(const t of trees)if(t.stickCd>0)t.stickCd-=dt;
   if(b.dazed>0)inp={turn:0,fwd:0,flap:false};
@@ -1931,19 +1992,23 @@ function updateBird(dt){
     b.speed+=-Math.sin(b.pitch)*16*dt;b.speed+=((b.dazed>0?4:E.cruise)-b.speed)*0.3*dt;
     if(inp.flap&&b.flapCd<=0){b.vy+=E.flap;b.speed+=1.8*SP.flapCd/0.3;b.flapCd=SP.flapCd;b.flapT=Math.max(0.3,SP.flapCd);sfx.flap();}
     b.speed=clamp(b.speed,3,36);
-    const stall=Math.max(0,1-b.speed/(E.cruise*0.55));
+    let stall=Math.max(0,1-b.speed/(E.cruise*0.55));
+    if(b.launch>0){b.launch-=dt;stall=0;b.vy=Math.max(b.vy,3.5);b.speed=Math.min(Math.max(b.speed,E.cruise*0.6),b.speed+9*dt);}
     b.vy=damp(b.vy,-E.sink-9*stall-(b.dazed>0?4:0),1.4,dt);
     if(b.pos.y>CEIL)b.vy=Math.min(b.vy,-1.5);
     const sp=b.speed;
     fwdVec(_f);b.pos.addScaledVector(_f,b.speed*dt);b.pos.y+=b.vy*dt;
     const c=collide(b.pos);
-    if(c.bonk){b.speed*=0.5;b.vy=Math.min(b.vy,0);if(sp>5&&damage("Bonk! -1 health")){crash();b.vy=2.5;b.speed=Math.max(3,sp*0.35);b.yaw+=Math.PI*0.6*b.spinDir;}}
+    if(c.bonk){b.speed*=0.5;b.vy=Math.min(b.vy,0);if(sp>5&&!(b.soft>0)&&!(b.launch>0)&&damage("Bonk! -1 health")){crash();b.vy=2.5;b.speed=Math.max(3,sp*0.35);b.yaw+=Math.PI*0.6*b.spinDir;}}
     rustleCd-=dt;if(c.leaves){b.speed*=Math.pow(0.6,dt);if(rustleCd<=0){sfx.rustle();rustleCd=0.5;}}
     const r=Math.hypot(b.pos.x,b.pos.z);
     if(r>WORLD_R){const want=Math.atan2(-b.pos.x,-b.pos.z);b.yaw+=clamp(wrapA(want-b.yaw),-1.6*dt,1.6*dt);if(performance.now()-saidEdge>8000){saidEdge=performance.now();toast("That's the edge of town",1800);}
       if(r>WORLD_R+30){b.pos.x*=(WORLD_R+30)/r;b.pos.z*=(WORLD_R+30)/r;}}
-    const s=surfaceAt(b.pos.x,b.pos.z,b.pos.y-0.35);
+    const s=surfaceAt(b.pos.x,b.pos.z,b.pos.y-0.35),gap=b.pos.y-0.35-s.h,touch=isTouch();
+    const wantDown=inp.fwd*(tune.invert?-1:1)<-0.25&&!inp.flap&&b.dazed<=0&&b.tumble<=0&&!(b.launch>0)&&(s.kind!=="water"||SP.water);
+    if(wantDown&&touch&&gap<8)b.speed=damp(b.speed,Math.min(b.speed,7),3,dt);
     if(b.pos.y-0.35<=s.h)land(s);
+    else if(wantDown&&gap<(touch?2.4:1.0)&&b.vy<1){b.pos.y=s.h+0.35;land(s);}
   }
   sfx.wind(b.speed,b.grounded);
   promptEl.hidden=!(b.grounded&&b.carrying&&!nest&&b.kind!=="water"&&b.dazed<=0);
@@ -1990,6 +2055,39 @@ function updateCamera(dt){const b=bird,g=b.grounded,cs=clamp(0.65+0.35*SP.scale/
   sky.position.copy(camera.position);sunSprite.position.copy(camera.position).addScaledVector(SUN_DIR,900);
   sun.position.set(b.pos.x+50,b.pos.y+90,b.pos.z+35);sun.target.position.copy(b.pos);}
 
+
+
+/* ---------- Shared NPCs: in a room, one player runs the people, animals and cars and the rest follow ---------- */
+function npcSnapshot(){return {t:"npc",
+  w:walkers.map(w=>w.route.lie?0:[r1(w.x),r1(w.z),r2(w.face),r1(w.cur||0),r1(Math.max(0,w.hitT)),w.target,w.dir]),
+  p:peafowl.map(p=>[r1(p.x),r1(p.z),r2(p.face),r1(p._mv||0),p.chasing?1:0,r1(Math.max(0,p.angry))]),
+  b:bear?[r1(bear.x),r1(bear.z),r2(bear.face),r1(bear._sp||0),r1(Math.max(0,bear.eat))]:0,
+  c:cars.map(c=>c.active?[c.ri,r1(c.u),c.dir,r1(c.speed)]:0),
+  g:gulls.map(g=>[r1(g.x),r1(g.y),r1(g.z),g.mode==="circle"?0:g.mode==="dive"?1:2,r2(g.a)]),
+  k:crabs.map(c=>[r1(c.x),r1(Math.max(0,c.angry)),c.wait>0?1:0,c.dir]),
+  d:ducks.map(d=>[Math.round(d.s*1e5)/1e5,r2(d.side),d.dir]),
+  f:TOWN?[r1(flock.x),r1(flock.z)]:0};}
+function npcTarget(e,x,z,y){const now=performance.now();
+  if(e._tt!==undefined){const dt=(now-e._tt)/1000;if(dt>0.05&&dt<1.5){e._vx=(x-e._tx)/dt;e._vz=(z-e._tz)/dt;e._vy=y!==undefined?(y-e._ty)/dt:0;}}
+  else{e.x=x;e.z=z;if(y!==undefined)e.y=y;e._vx=e._vz=e._vy=0;}
+  e._tx=x;e._tz=z;e._ty=y;e._tt=now;}
+function npcApply(m){
+  (m.w||[]).forEach((a,i)=>{const w=walkers[i];if(!w||!a||w.route.lie)return;npcTarget(w,a[0],a[1]);w.face=a[2];w._sp=a[3];
+    if(a[4]>0&&w.hitT<=0){w.hitT=a[4];w.splat.visible=true;w.splatT=25;}w.target=a[5]%w.route.pts.length;w.dir=a[6];});
+  (m.p||[]).forEach((a,i)=>{const p=peafowl[i];if(!p)return;npcTarget(p,a[0],a[1]);p.face=a[2];p._mv=a[3];p.chasing=!!a[4];if(a[5]>p.angry)p.angry=a[5];});
+  if(bear&&m.b){npcTarget(bear,m.b[0],m.b[1]);bear.face=m.b[2];bear._sp=m.b[3];bear.eat=m.b[4];}
+  (m.c||[]).forEach((a,i)=>{const c=cars[i];if(!c)return;if(!a){c.active=false;return;}if(!c.active)c.px=null;c.active=true;c.ri=Math.min(a[0],ROADS.length-1);c.u=a[1];c.dir=a[2];c.speed=a[3];});
+  (m.g||[]).forEach((a,i)=>{const g=gulls[i];if(!g)return;npcTarget(g,a[0],a[2],a[1]);g.mode=["circle","dive","climb"][a[3]]||"circle";g.a=a[4];});
+  (m.k||[]).forEach((a,i)=>{const c=crabs[i];if(!c)return;npcTarget(c,a[0],c.z);c.angry=a[1];c.wait=a[2]?1:0;c.dir=a[3];});
+  (m.d||[]).forEach((a,i)=>{const d=ducks[i];if(!d)return;d._ts=a[0];d.side=a[1];d.dir=a[2];});
+  if(m.f&&TOWN){flock.x=m.f[0];flock.z=m.f[1];}}
+// glide followers' copies toward the leader's latest positions, guessing ahead between updates
+function npcFollow(dt){const now=performance.now(),k=1-Math.exp(-10*dt);
+  const go=e=>{if(e._tt===undefined)return;const age=Math.min(0.4,(now-e._tt)/1000),x=e._tx+e._vx*age,z=e._tz+e._vz*age;
+    if(Math.abs(x-e.x)>15||Math.abs(z-e.z)>15){e.x=x;e.z=z;}else{e.x+=(x-e.x)*k;e.z+=(z-e.z)*k;}
+    if(e._ty!==undefined){const y=e._ty+e._vy*age;e.y+=(y-e.y)*k;}};
+  for(const w of walkers)if(!w.route.lie)go(w);for(const p of peafowl)go(p);if(bear)go(bear);for(const g of gulls)go(g);for(const c of crabs)go(c);
+  for(const d of ducks)if(d._ts!==undefined)d.s+=(d._ts-d.s)*k;}
 
 /* ---------- Flock: rooms and other players ---------- */
 const COLORS=["#e8453c","#f39c1f","#f5d02b","#4caf50","#20b2aa","#3d7be0","#8e5bd8","#e85fa8"];
@@ -2082,7 +2180,7 @@ if(ROOM)NET=(()=>{
     ws.onclose=()=>{const was=joined;joined=false;for(const id of [...others.keys()])removeOther(id);if(closing)return;if(was&&running)toast("Lost the room connection. Reconnecting…",2400);retry();};}
   function retry(){tries++;if(tries===3)setMsg("Can't reach room "+ROOM+". It may have closed. Still trying…");setTimeout(connect,Math.min(10000,1000*tries));}
   function onMsg(m){
-    if(m.t==="welcome"){joined=true;myId=m.id;room=m.room;if(m.color&&m.color!==myColor){myColor=m.color;paintSw();}
+    if(m.t==="welcome"){joined=true;myId=m.id;room=m.room;if(m.now)CLOCK_OFF=m.now-Date.now();if(m.color&&m.color!==myColor){myColor=m.color;paintSw();}
       for(const p of m.players)addOther(p);
       for(const [i,ago] of m.eaten||[]){const s=snacks[i];if(s&&s.active){s.active=false;s.g.visible=false;s.respawn=Math.max(1,40-ago);}}
       applyProx(room.voiceProx!==false);isHost=!!m.host;hostName=m.hostName||"";paintProx();
@@ -2097,7 +2195,9 @@ if(ROOM)NET=(()=>{
     if(m.t==="rtc"&&o){onRtc(o,m);return;}
     if(m.t==="prox"){applyProx(m.on);toast((o?o.name:"Someone")+(m.on?" turned voice fading on":" turned voice fading off: everyone hears everyone"),3000);return;}
     if(m.t==="nest"&&o){setNest(o,m.nest);return;}
-    if(m.t==="eat"){const s=snacks[m.i];if(s&&s.active){s.active=false;s.g.visible=false;s.respawn=40;}return;}
+    if(m.t==="eat"){const s=snacks[m.i];if(s&&s.active){s.active=false;s.g.visible=false;s.respawn=m.by?45:40;
+        if(m.by&&running&&Math.hypot(bird.pos.x-s.x,bird.pos.z-s.z)<80)toast((m.by==="bear"?"The bear ate the ":"A seagull stole the ")+(s.type==="fries"?"fries":s.type)+"!",2000);}return;}
+    if(m.t==="npc"){if(m.id===leaderId()){npcApply(m);lastNpc=performance.now();}return;}
     if(m.t==="stick"){const tr=trees[m.i];if(tr)tr.stickCd=60;return;}
     if(m.t==="poop"&&Array.isArray(m.p)){const pm=new THREE.Mesh(poopGeo,poopMat);pm.position.set(m.p[0],m.p[1],m.p[2]);scene.add(pm);poops.push({m:pm,v:new THREE.Vector3(m.v[0],m.v[1],m.v[2]),remote:true});return;}
     if(m.t==="hit"){const who=o?o.name:"Someone";
@@ -2105,11 +2205,18 @@ if(ROOM)NET=(()=>{
       else{sfx.splat();toast(who+" pooped on you!",1600);}return;}
   }
   function stateMsg(){const b=bird;if(b.flapT>0.29)flapSeq++;
-    const f=(b.grounded?1:0)|(b.carrying?2:0)|(b.dazed>0?4:0)|(b.tumble>0?8:0)|(b.flapT>0?16:0);
+    const f=(b.grounded?1:0)|(b.carrying?2:0)|(b.dazed>0?4:0)|(b.tumble>0?8:0)|(b.flapT>0?16:0)|(document.hidden?32:0);
     return {t:"s",s:[r2(b.pos.x),r2(b.pos.y),r2(b.pos.z),r2(b.yaw),r2(b.pitch),r2(b.bank),r2(b.speed),f,Math.max(0,KINDS.indexOf(b.kind)),flapSeq]};}
   // send our bird about 10 times a second (once a second when nothing changes or the tab is hidden)
   setInterval(()=>{if(!joined||!ws||ws.readyState!==1)return;const now=performance.now();if(!running&&now-idleT<500)return;
     const j=JSON.stringify(stateMsg());if(j!==lastSent||now-idleT>1000){ws.send(j);lastSent=j;idleT=now;}},100);
+
+  // The lowest-numbered player whose tab is showing runs the NPCs for the whole room.
+  let lastNpc=0;
+  function leaderId(){const now=performance.now();let m=document.hidden?1e9:myId;
+    for(const o of others.values()){const s=o.snaps[o.snaps.length-1];if(!s||now-s.t>5000||(s.f&32))continue;if(o.id<m)m=o.id;}return m;}
+  setInterval(()=>{if(!joined||!others.size||document.hidden||leaderId()!==myId)return;send(npcSnapshot());},200);
+  addEventListener("visibilitychange",()=>{if(joined&&ws&&ws.readyState===1)ws.send(JSON.stringify(stateMsg()));});
 
   /* ---- Voice chat: browser-to-browser audio, louder when birds are close ---- */
   const V={on:false,muted:false,starting:false,stream:null,ice:null,relay:false,gain:null,meter:null,mbuf:null,lvl:0,prox:true,vol:+(store.get("voiceVol")??1)};
@@ -2218,7 +2325,8 @@ if(ROOM)NET=(()=>{
     joinFromMenu(){if(joined&&myName)send({t:"me",name:myName});renderList();},
     nestChanged(){send({t:"nest",nest:nestData()});},
     update(dt,t){const now=performance.now();
-      for(const o of others.values())interp(o,now,dt,t);voiceFrame(dt);},
+      for(const o of others.values())interp(o,now,dt,t);voiceFrame(dt);
+      NPCF=joined&&leaderId()!==myId&&now-lastNpc<2500;if(NPCF)npcFollow(dt);},
     voiceKey(){if(!V.on)voiceStart();else setMute(!V.muted);},
     hitTest(x,y,z){for(const o of others.values()){if(!o.m.g.visible)continue;const p=o.b.pos,r=0.8+o.S.scale*0.6;
       if((x-p.x)**2+(z-p.z)**2<r*r&&y>p.y-0.6&&y<p.y+0.9){send({t:"hit",to:o.id});return o.name;}}return null;},
@@ -2243,7 +2351,7 @@ function updateLounge(dt,t){if(!LOUNGE)return;const L=LOUNGE,b=bird;
 
 /* ---------- Loop ---------- */
 let nestT=0,last=performance.now(),hudT=0,clockT=0,mapT=0;
-function frame(now){requestAnimationFrame(frame);const dt=Math.min(0.05,(now-last)/1000);last=now;const t=now/1000;
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(Date.now()+CLOCK_OFF-1.79e12)/1000;
   if(running){updateBird(dt);updatePoops(dt);if(incubate(dt)&&(nestT-=dt)<=0){nestT=0.25;renderNest();}playTime+=dt;if(playTime>25&&!hintEl.classList.contains("gone"))hintEl.classList.add("gone");}
   animateBird(dt,t);if(NET)NET.update(dt,t);updateWalkers(dt);updatePeafowl(dt);updateCars(dt);updateBear(dt,t);updateGulls(dt,t);updateCrabs(dt,t);updateDucks(dt,t);updateIndustry(dt,t);updateWaves(dt,t);updateLounge(dt,t);if(lighthouse)lighthouse.beam.rotation.y=t*0.6;updateFeathers(dt);updateNest(dt,t);updateSnacks(dt,t);updateClouds(t);
   if(spray)spray.update(t);

@@ -144,7 +144,7 @@ export class Room extends DurableObject {
       const now = Date.now();
       const eaten = [...this.eaten].filter(([, t]) => now - t < 40000).map(([i, t]) => [i, (now - t) / 1000]);
       const others = this.players().filter((p) => p.id !== me.id);
-      ws.send(JSON.stringify({ t: "welcome", id: me.id, color, host, hostName: host ? cleanName(m.name) : s.hostName || "", room: { code: s.code, world: s.world, poopHurts: s.poopHurts, voiceProx: s.voiceProx !== false }, players: others, eaten }));
+      ws.send(JSON.stringify({ t: "welcome", now: Date.now(), id: me.id, color, host, hostName: host ? cleanName(m.name) : s.hostName || "", room: { code: s.code, world: s.world, poopHurts: s.poopHurts, voiceProx: s.voiceProx !== false }, players: others, eaten }));
       this.broadcast({ t: "join", p: { id: me.id, name: me.name, color, sp: me.sp, nest: me.nest, voice: me.voice } }, ws);
       return;
     }
