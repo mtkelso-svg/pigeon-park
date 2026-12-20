@@ -700,10 +700,20 @@ if(IND){const Y=PAD.y;
 }
   // flare stack
   {const fx=340,fz=245;cylAt(0.45,0.6,16,fx,Y+8,fz,0x6e7072,8);
-   const fm=new THREE.MeshBasicMaterial({color:0xffa23a,transparent:true,opacity:0.85,blending:THREE.AdditiveBlending,depthWrite:false});
-   const f1=new THREE.Mesh(new THREE.ConeGeometry(1.2,5,10,1,true),fm);f1.position.set(fx,Y+18.4,fz);scene.add(f1);
-   const f2=new THREE.Mesh(new THREE.ConeGeometry(0.6,3,8,1,true),new THREE.MeshBasicMaterial({color:0xfff1a8,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false}));f2.position.set(fx,Y+17.6,fz);scene.add(f2);
-   flare={x:fx,z:fz,y:Y+18,f1,f2};}
+   // flame: soft teardrop tongues that rise off the tip, stretch, redden and fade; a warm glow; sooty smoke above
+   const tongueTex=(()=>{const c=document.createElement("canvas");c.width=64;c.height=128;const x=c.getContext("2d");
+     const g=x.createRadialGradient(32,92,2,32,80,58);g.addColorStop(0,"rgba(255,255,235,1)");g.addColorStop(0.25,"rgba(255,226,120,0.95)");g.addColorStop(0.55,"rgba(255,140,30,0.7)");g.addColorStop(1,"rgba(200,40,0,0)");
+     x.fillStyle=g;x.beginPath();x.moveTo(32,4);x.bezierCurveTo(52,40,62,80,32,124);x.bezierCurveTo(2,80,12,40,32,4);x.fill();const t=new THREE.CanvasTexture(c);return t;})();
+   const softTex=(()=>{const c=document.createElement("canvas");c.width=c.height=64;const x=c.getContext("2d");const g=x.createRadialGradient(32,32,0,32,32,32);
+     g.addColorStop(0,"rgba(255,255,255,1)");g.addColorStop(0.4,"rgba(255,255,255,0.5)");g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);})();
+   const tip=Y+16.3,tongues=[],smoke=[];
+   for(let i=0;i<22;i++){const m=new THREE.SpriteMaterial({map:tongueTex,color:0xffffff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+     const s=new THREE.Sprite(m);s.position.set(fx,tip,fz);scene.add(s);tongues.push({s,age:i/22,life:0.55+Math.random()*0.35,ox:(Math.random()-0.5)*0.6,oz:(Math.random()-0.5)*0.6,w:1.1+Math.random()*0.7});}
+   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:0xff6a1a,transparent:true,opacity:0.3,blending:THREE.AdditiveBlending,depthWrite:false}));glow.position.set(fx,tip+3,fz);glow.scale.set(9,12,1);scene.add(glow);
+   for(let i=0;i<10;i++){const m=new THREE.SpriteMaterial({map:softTex,color:0x2e2a26,transparent:true,opacity:0,depthWrite:false});const s=new THREE.Sprite(m);s.position.set(fx,tip+6,fz);scene.add(s);smoke.push({s,age:i/10,life:4+Math.random()*2});}
+   // a little steel tip ring so the flame has something to sit on
+   cylAt(0.7,0.55,0.5,fx,tip-0.1,fz,0x4a4c4e,10);
+   flare={x:fx,z:fz,y:Y+18,tip,tongues,glow,smoke};}
   // ----- abandoned coal power plant
   {const rust=0x7d5a40,brick=0x6e4a3c;
    addBuilding(-15,92,50,44,44,false,true,0x6a4a3c);addBuilding(-10,57,64,24,22,false,true,0x77746a);addBuilding(-62,95,30,30,30,false,true,0x5a5248);
@@ -771,8 +781,18 @@ if(IND){const Y=PAD.y;
   mergeColored(indThin,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide}));
 }
 function updateIndustry(dt,t){if(!IND)return;const b=bird;
-  if(flare){const k=1+Math.sin(t*17)*0.12+Math.sin(t*29)*0.08;flare.f1.scale.set(k,1+Math.sin(t*11)*0.2,k);flare.f2.scale.setScalar(0.9+Math.sin(t*23)*0.15);
-    const d=Math.hypot(b.pos.x-flare.x,b.pos.z-flare.z),dy=b.pos.y-flare.y;if(running&&d<3.2&&dy>-3&&dy<5&&damage("Burned by the flare! -2 health",2))crash();
+  if(flare&&Math.abs(b.pos.x-flare.x)<450&&Math.abs(b.pos.z-flare.z)<450){
+    // gusty wind leans the flame and drags the smoke
+    const wx=0.9+Math.sin(t*0.31)*0.6+Math.sin(t*1.7)*0.25,wz=0.35+Math.sin(t*0.23+1)*0.4,gust=0.85+Math.sin(t*2.3)*0.1+Math.sin(t*5.9)*0.06;
+    for(const f of flare.tongues){f.age+=dt/f.life;if(f.age>=1){f.age-=1;f.life=0.5+Math.random()*0.4;f.ox=(Math.random()-0.5)*0.5;f.oz=(Math.random()-0.5)*0.5;f.w=1.1+Math.random()*0.7;}
+      const a=f.age,h=a*7.5*gust;f.s.position.set(flare.x+f.ox+wx*h*0.55,flare.tip+0.4+h,flare.z+f.oz+wz*h*0.55);
+      const w=f.w*(0.9+a*1.5)*(1-a*0.3),hh=f.w*(2.2+a*3.4);f.s.scale.set(w,hh,1);
+      f.s.material.color.setRGB(1,0.92-a*0.5,0.75-a*0.75);f.s.material.opacity=(a<0.12?a/0.12:1-(a-0.12)/0.88)*0.8;}
+    flare.glow.material.opacity=0.22+Math.sin(t*13)*0.04+Math.sin(t*31)*0.03;flare.glow.position.set(flare.x+wx*1.8,flare.tip+3.2,flare.z+wz*1.8);
+    for(const s of flare.smoke){s.age+=dt/s.life;if(s.age>=1){s.age-=1;s.life=4+Math.random()*2;}const a=s.age;
+      s.s.position.set(flare.x+wx*(4+a*16),flare.tip+7.5+a*14,flare.z+wz*(4+a*16));const sc=2+a*7;s.s.scale.set(sc,sc,1);s.s.material.opacity=(a<0.15?a/0.15:1-(a-0.15)/0.85)*0.35;}
+    // the flame leans with the wind, so the hot zone does too
+    const fh=clamp((b.pos.y-flare.tip)/7.5,0,1),d=Math.hypot(b.pos.x-(flare.x+wx*fh*4.1),b.pos.z-(flare.z+wz*fh*4.1)),dy=b.pos.y-flare.tip;if(running&&d<2.2+fh*1.6&&dy>-1.5&&dy<8.5&&damage("Burned by the flare! -2 health",2))crash();
     sfx.drone(Math.hypot(b.pos.x-250,b.pos.z-180));}
   for(const h of haze){h.sp.position.x+=h.vx*dt;h.sp.position.z+=h.vz*dt;const dx=h.sp.position.x-b.pos.x,dz=h.sp.position.z-b.pos.z;
     if(Math.abs(dx)>230)h.sp.position.x-=Math.sign(dx)*440;if(Math.abs(dz)>230)h.sp.position.z-=Math.sign(dz)*440;}
@@ -1457,32 +1477,42 @@ ROADS.forEach((a,ai)=>{if(a.axis!=="x")return;ROADS.forEach((b,bi)=>{if(b.axis!=
 for(const r of ROADS)r.nodes.sort((p,q)=>p.u-q.u);
 // short stubs past the last junction (under 25 m) aren't worth driving into: cars turn at the junction instead
 for(const r of ROADS)if(r.nodes.length){const f=r.nodes[0].u,l=r.nodes[r.nodes.length-1].u;if(f-r.lo>0&&f-r.lo<25)r.lo=f;if(r.hi-l>0&&r.hi-l<25)r.hi=l;}
-function carPos(c){const r=ROADS[c.ri];return r.axis==="x"?[r.c-r.lane*c.dir,c.u,0,c.dir]:[c.u,r.c+r.lane*c.dir,c.dir,0];}
+// Industrial: trucks come in through the pad gate, loop round the pad, stop by the frac pumps, and leave
+const PAD_PATH=IND?[[197.4,104],[197.4,205],[300,205],[300,138],[202.6,138],[202.6,104]]:null,PAD_SEG=[],PAD_STOP=[];let PAD_LEN=0;
+if(PAD_PATH){for(let i=0;i<PAD_PATH.length-1;i++){const [x0,z0]=PAD_PATH[i],[x1,z1]=PAD_PATH[i+1],l=Math.hypot(x1-x0,z1-z0);PAD_SEG.push({x0,z0,x1,z1,l,s:PAD_LEN});PAD_LEN+=l;}
+  PAD_STOP.push(PAD_SEG[3].s+(300-262));} // beside the frac pumps
+const PAD_ROAD=IND?ROADS.findIndex(r=>r.axis==="x"&&r.c===200):-1;
+function padPos(ps){for(const g of PAD_SEG)if(ps<=g.s+g.l){const k=(ps-g.s)/g.l,fx=(g.x1-g.x0)/g.l,fz=(g.z1-g.z0)/g.l;return [lerp(g.x0,g.x1,k),lerp(g.z0,g.z1,k),fx,fz];}
+  const g=PAD_SEG[PAD_SEG.length-1];return [g.x1,g.z1,0,-1];}
+function carPos(c){if(c.pad)return padPos(c.ps);const r=ROADS[c.ri];return r.axis==="x"?[r.c-r.lane*c.dir,c.u,0,c.dir]:[c.u,r.c+r.lane*c.dir,c.dir,0];}
+function padStep(c,dt){if(c.hold>0){c.hold-=dt;return;}const n=c.ps+c.spd2*dt;
+  for(const s of PAD_STOP)if(c.ps<s&&n>=s){c.ps=s;c.hold=7+Math.random()*6;return;}
+  c.ps=n;if(c.ps>=PAD_LEN){c.pad=false;c.ri=PAD_ROAD;c.u=ROADS[PAD_ROAD].hi;c.dir=-1;}}
 // Put a car on a road a little way from someone, out of sight of everyone
 function carSpawn(c,birds){if(!birds.length||!ROADS.length)return false;const q=birds[Math.floor(Math.random()*birds.length)];
   const cand=[];ROADS.forEach((r,i)=>{if(roadNear(r,q.x,q.z)<250)cand.push(i);});if(!cand.length)return false;
   for(let k=0;k<14;k++){const ri=cand[Math.floor(Math.random()*cand.length)],r=ROADS[ri],u=lerp(r.lo,r.hi,Math.random()),x=r.axis==="x"?r.c:u,z=r.axis==="x"?u:r.c;
-    const d=Math.hypot(x-q.x,z-q.z);if(d>140&&d<250&&birds.every(o=>Math.hypot(x-o.x,z-o.z)>110)){c.ri=ri;c.u=u;c.dir=Math.random()<0.5?1:-1;c.speed=9+Math.random()*5;c.active=true;c.px=null;c.far=0;return true;}}
+    const d=Math.hypot(x-q.x,z-q.z);if(d>140&&d<250&&birds.every(o=>Math.hypot(x-o.x,z-o.z)>110)){c.ri=ri;c.u=u;c.dir=Math.random()<0.5?1:-1;c.speed=9+Math.random()*5;c.active=true;c.pad=false;c.px=null;c.far=0;return true;}}
   return false;}
 // Drive along; at a junction maybe turn (always turn where the road ends at a T); U-turn at a dead end
-function carStep(c,dt){const r=ROADS[c.ri],nu=c.u+c.dir*c.speed*dt;
+function carStep(c,dt){if(c.pad){padStep(c,dt);return;}const r=ROADS[c.ri],nu=c.u+c.dir*c.speed*dt;
   for(const n of r.nodes){if((n.u-c.u)*c.dir>1e-4&&(n.u-nu)*c.dir<=0){
       const o=ROADS[n.o],canP=o.hi-n.ou>12,canM=n.ou-o.lo>12,ahead=c.dir>0?r.hi-n.u:n.u-r.lo;
       if((canP||canM)&&(ahead<8||Math.random()<0.4)){c.ri=n.o;c.u=n.ou;c.dir=canP&&canM?(Math.random()<0.5?1:-1):canP?1:-1;return;}
       break;}}
-  c.u=nu;if(c.u>=r.hi){c.u=r.hi;c.dir=-1;}else if(c.u<=r.lo){c.u=r.lo;c.dir=1;}}
+  c.u=nu;if(c.u>=r.hi){if(c.ri===PAD_ROAD&&c.dir>0){c.pad=true;c.ps=0;c.hold=0;c.spd2=7.5;return;}c.u=r.hi;c.dir=-1;}else if(c.u<=r.lo){c.u=r.lo;c.dir=1;}}
 function updateCars(dt){const b=bird;let birds=null;
   for(const c of cars){
     if(!NPCF){
       if(!c.active){c.wait-=dt;c.g.visible=false;if(c.wait>0)continue;birds=birds||allBirds(true);if(!carSpawn(c,birds)){c.wait=2;continue;}}
       else{carStep(c,dt);birds=birds||allBirds(true);const [x,z]=carPos(c);
-        if(birds.every(q=>Math.abs(q.x-x)>340||Math.abs(q.z-z)>340)){c.far+=dt;if(c.far>3){c.active=false;c.wait=1+Math.random()*4;c.g.visible=false;continue;}}else c.far=0;}}
-    else{if(!c.active){c.g.visible=false;c.px=null;continue;}const r=ROADS[c.ri];c.u=clamp(c.u+c.dir*c.speed*dt,r.lo,r.hi);}
+        if(birds.every(q=>Math.abs(q.x-x)>340||Math.abs(q.z-z)>340)){c.far+=dt;if(c.far>3){c.active=false;c.pad=false;c.wait=1+Math.random()*4;c.g.visible=false;continue;}}else c.far=0;}}
+    else{if(!c.active){c.g.visible=false;c.px=null;continue;}if(c.pad){if(c.hold>0)c.hold-=dt;else c.ps=Math.min(PAD_LEN,c.ps+c.spd2*dt);}else{const r=ROADS[c.ri];c.u=clamp(c.u+c.dir*c.speed*dt,r.lo,r.hi);}}
     // smooth out turns, U-turns and corrections from the room so cars swing round instead of jumping
     const [x,z,fx,fz]=carPos(c);
     if(c.px===null){c.ox=c.oz=0;c.yaw=Math.atan2(fx,fz);c.vx0=x;c.vz0=z;}else{c.ox+=c.px+c.lvx*dt-x;c.oz+=c.pz+c.lvz*dt-z;}
     const kd=Math.exp(-3.5*dt);c.ox*=kd;c.oz*=kd;if(c.ox*c.ox+c.oz*c.oz>900){c.ox=c.oz=0;}
-    c.px=x;c.pz=z;c.lvx=fx*c.speed;c.lvz=fz*c.speed;
+    const vel=c.pad?(c.hold>0?0:c.spd2):c.speed;c.px=x;c.pz=z;c.lvx=fx*vel;c.lvz=fz*vel;
     const vx=x+c.ox,vz=z+c.oz,mvx=vx-c.vx0,mvz=vz-c.vz0;c.vx0=vx;c.vz0=vz;
     if(mvx*mvx+mvz*mvz>1e-6)c.yaw+=wrapA(Math.atan2(mvx,mvz)-c.yaw)*Math.min(1,dt*9);
     c.x=vx;c.z=vz;c.fx=Math.sin(c.yaw);c.fz=Math.cos(c.yaw);
@@ -1952,7 +1982,7 @@ function drawCompass(c){const m=MS/2;c.save();c.translate(m,m);
   c.restore();}
 
 /* ---------- Bird update ---------- */
-function takeoff(){bird.grounded=false;bird.vy=Math.max(6.5,eff().flap*1.9);bird.speed=Math.max(bird.speed,2.5);bird.launch=0.6;bird.pitch=0.45;bird.flapCd=SP.flapCd;bird.flapT=0.35;sfx.flap();
+function takeoff(){bird.grounded=false;bird.vy=Math.max(3.4,eff().flap*0.95);bird.speed=Math.max(bird.speed,2.5);bird.launch=0.5;bird.airT=0;bird.pitch=0.3;bird.flapCd=SP.flapCd;bird.flapT=0.35;sfx.flap();
   if(isTouch()&&!store.get("tipLand")){store.set("tipLand",1);setTimeout(()=>toast("To land, pull the stick down as you get close. You'll settle onto roofs and branches",3600),900);}}
 function land(s){const b=bird;b.grounded=true;b.vy=0;b.speed=Math.min(b.speed*0.15,2);b.pos.y=s.h+0.35;b.kind=s.kind;b.tree=s.tree;b.cabin=s.cabin;if(b.tumble>0.35)b.tumble=0.35;
   if(s.kind==="water"){addRipple(b.pos.x,b.pos.z,s.h);sfx.splash();
@@ -1990,16 +2020,17 @@ function updateBird(dt){
     b.yaw+=inp.turn*E.turn*dt*(0.6+0.4*Math.min(1,b.speed/E.cruise));
     b.bank=damp(b.bank,b.dazed>0?Math.sin(performance.now()/120)*0.6:-inp.turn*0.75,4,dt);
     b.speed+=-Math.sin(b.pitch)*16*dt;b.speed+=((b.dazed>0?4:E.cruise)-b.speed)*0.3*dt;
-    if(inp.flap&&b.flapCd<=0){b.vy+=E.flap;b.speed+=1.8*SP.flapCd/0.3;b.flapCd=SP.flapCd;b.flapT=Math.max(0.3,SP.flapCd);sfx.flap();}
+    if(inp.flap&&b.flapCd<=0){const ease=b.airT<0.9?0.6:1;b.vy+=E.flap*ease;b.speed+=1.8*SP.flapCd/0.3*ease;b.flapCd=SP.flapCd;b.flapT=Math.max(0.3,SP.flapCd);sfx.flap();}
     b.speed=clamp(b.speed,3,36);
     let stall=Math.max(0,1-b.speed/(E.cruise*0.55));
-    if(b.launch>0){b.launch-=dt;stall=0;b.vy=Math.max(b.vy,3.5);b.speed=Math.min(Math.max(b.speed,E.cruise*0.6),b.speed+9*dt);}
+    if(b.launch>0){b.launch-=dt;stall=0;b.vy=Math.max(b.vy,1.6);b.speed=Math.min(Math.max(b.speed,E.cruise*0.5),b.speed+6*dt);}
+    if(b.airT!==undefined)b.airT+=dt;
     b.vy=damp(b.vy,-E.sink-9*stall-(b.dazed>0?4:0),1.4,dt);
     if(b.pos.y>CEIL)b.vy=Math.min(b.vy,-1.5);
     const sp=b.speed;
     fwdVec(_f);b.pos.addScaledVector(_f,b.speed*dt);b.pos.y+=b.vy*dt;
     const c=collide(b.pos);
-    if(c.bonk){b.speed*=0.5;b.vy=Math.min(b.vy,0);if(sp>5&&!(b.soft>0)&&!(b.launch>0)&&damage("Bonk! -1 health")){crash();b.vy=2.5;b.speed=Math.max(3,sp*0.35);b.yaw+=Math.PI*0.6*b.spinDir;}}
+    if(c.bonk){b.speed*=0.5;b.vy=Math.min(b.vy,0);if(sp>5&&!(b.soft>0)&&!(b.launch>0)&&!(b.airT<1.5)&&damage("Bonk! -1 health")){crash();b.vy=2.5;b.speed=Math.max(3,sp*0.35);b.yaw+=Math.PI*0.6*b.spinDir;}}
     rustleCd-=dt;if(c.leaves){b.speed*=Math.pow(0.6,dt);if(rustleCd<=0){sfx.rustle();rustleCd=0.5;}}
     const r=Math.hypot(b.pos.x,b.pos.z);
     if(r>WORLD_R){const want=Math.atan2(-b.pos.x,-b.pos.z);b.yaw+=clamp(wrapA(want-b.yaw),-1.6*dt,1.6*dt);if(performance.now()-saidEdge>8000){saidEdge=performance.now();toast("That's the edge of town",1800);}
@@ -2062,7 +2093,7 @@ function npcSnapshot(){return {t:"npc",
   w:walkers.map(w=>w.route.lie?0:[r1(w.x),r1(w.z),r2(w.face),r1(w.cur||0),r1(Math.max(0,w.hitT)),w.target,w.dir]),
   p:peafowl.map(p=>[r1(p.x),r1(p.z),r2(p.face),r1(p._mv||0),p.chasing?1:0,r1(Math.max(0,p.angry))]),
   b:bear?[r1(bear.x),r1(bear.z),r2(bear.face),r1(bear._sp||0),r1(Math.max(0,bear.eat))]:0,
-  c:cars.map(c=>c.active?[c.ri,r1(c.u),c.dir,r1(c.speed)]:0),
+  c:cars.map(c=>!c.active?0:c.pad?[-1,r1(c.ps),r1(Math.max(0,c.hold)),r1(c.spd2||6)]:[c.ri,r1(c.u),c.dir,r1(c.speed)]),
   g:gulls.map(g=>[r1(g.x),r1(g.y),r1(g.z),g.mode==="circle"?0:g.mode==="dive"?1:2,r2(g.a)]),
   k:crabs.map(c=>[r1(c.x),r1(Math.max(0,c.angry)),c.wait>0?1:0,c.dir]),
   d:ducks.map(d=>[Math.round(d.s*1e5)/1e5,r2(d.side),d.dir]),
@@ -2076,7 +2107,7 @@ function npcApply(m){
     if(a[4]>0&&w.hitT<=0){w.hitT=a[4];w.splat.visible=true;w.splatT=25;}w.target=a[5]%w.route.pts.length;w.dir=a[6];});
   (m.p||[]).forEach((a,i)=>{const p=peafowl[i];if(!p)return;npcTarget(p,a[0],a[1]);p.face=a[2];p._mv=a[3];p.chasing=!!a[4];if(a[5]>p.angry)p.angry=a[5];});
   if(bear&&m.b){npcTarget(bear,m.b[0],m.b[1]);bear.face=m.b[2];bear._sp=m.b[3];bear.eat=m.b[4];}
-  (m.c||[]).forEach((a,i)=>{const c=cars[i];if(!c)return;if(!a){c.active=false;return;}if(!c.active)c.px=null;c.active=true;c.ri=Math.min(a[0],ROADS.length-1);c.u=a[1];c.dir=a[2];c.speed=a[3];});
+  (m.c||[]).forEach((a,i)=>{const c=cars[i];if(!c)return;if(!a){c.active=false;return;}if(!c.active)c.px=null;c.active=true;if(a[0]<0){c.pad=true;c.ps=a[1];c.hold=a[2];c.spd2=a[3];return;}c.pad=false;c.ri=Math.min(a[0],ROADS.length-1);c.u=a[1];c.dir=a[2];c.speed=a[3];});
   (m.g||[]).forEach((a,i)=>{const g=gulls[i];if(!g)return;npcTarget(g,a[0],a[2],a[1]);g.mode=["circle","dive","climb"][a[3]]||"circle";g.a=a[4];});
   (m.k||[]).forEach((a,i)=>{const c=crabs[i];if(!c)return;npcTarget(c,a[0],c.z);c.angry=a[1];c.wait=a[2]?1:0;c.dir=a[3];});
   (m.d||[]).forEach((a,i)=>{const d=ducks[i];if(!d)return;d._ts=a[0];d.side=a[1];d.dir=a[2];});
