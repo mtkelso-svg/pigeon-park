@@ -470,9 +470,14 @@ g.setAttribute("color",new THREE.BufferAttribute(cols,3));
 sky=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false}));scene.add(sky);}
 
 // Sun glow
-const sunSprite=(()=>{const c=document.createElement("canvas");c.width=c.height=128;const x=c.getContext("2d");const g=x.createRadialGradient(64,64,0,64,64,64);
-  g.addColorStop(0,"rgba(255,252,235,1)");g.addColorStop(0.12,"rgba(255,246,214,0.95)");g.addColorStop(0.3,"rgba(255,236,190,0.35)");g.addColorStop(1,"rgba(255,236,190,0)");x.fillStyle=g;x.fillRect(0,0,128,128);
-  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),fog:false,depthWrite:false,transparent:true,blending:THREE.AdditiveBlending}));sp.scale.setScalar(260);sp.renderOrder=-1;scene.add(sp);return sp;})();
+// Safari (every browser on iPhone/iPad, and Safari on Mac) stores canvases with colour pre-multiplied by transparency and
+// dithers gradients. Uploading a see-through canvas undoes that multiply, which blows the dither in faint edge pixels up
+// into bright coloured specks ("cloud confetti"). So soft sprites are painted onto solid canvases instead: glows on black
+// (they add light), and see-through things as a solid colour picture plus a separate black-and-white transparency mask.
+function solidTex(w,h,bg,draw){const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle=bg;x.fillRect(0,0,w,h);draw(x);return new THREE.CanvasTexture(c);}
+const sunSprite=(()=>{const tex=solidTex(128,128,"#000",x=>{const g=x.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,"rgba(255,252,235,1)");g.addColorStop(0.12,"rgba(255,246,214,0.95)");g.addColorStop(0.3,"rgba(255,236,190,0.35)");g.addColorStop(1,"rgba(255,236,190,0)");x.fillStyle=g;x.fillRect(0,0,128,128);});
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,fog:false,depthWrite:false,transparent:true,blending:THREE.AdditiveBlending}));sp.scale.setScalar(260);sp.renderOrder=-1;scene.add(sp);return sp;})();
 const SUN_DIR=new THREE.Vector3(50,90,35).normalize();
 // Terrain
 {const S=1500,N=300;const g=new THREE.PlaneGeometry(S,S,N,N);g.rotateX(-Math.PI/2);
@@ -701,16 +706,16 @@ if(IND){const Y=PAD.y;
   // flare stack
   {const fx=340,fz=245;cylAt(0.45,0.6,16,fx,Y+8,fz,0x6e7072,8);
    // flame: soft teardrop tongues that rise off the tip, stretch, redden and fade; a warm glow; sooty smoke above
-   const tongueTex=(()=>{const c=document.createElement("canvas");c.width=64;c.height=128;const x=c.getContext("2d");
+   const tongueTex=solidTex(64,128,"#000",x=>{
      const g=x.createRadialGradient(32,92,2,32,80,58);g.addColorStop(0,"rgba(255,255,235,1)");g.addColorStop(0.25,"rgba(255,226,120,0.95)");g.addColorStop(0.55,"rgba(255,140,30,0.7)");g.addColorStop(1,"rgba(200,40,0,0)");
-     x.fillStyle=g;x.beginPath();x.moveTo(32,4);x.bezierCurveTo(52,40,62,80,32,124);x.bezierCurveTo(2,80,12,40,32,4);x.fill();const t=new THREE.CanvasTexture(c);return t;})();
-   const softTex=(()=>{const c=document.createElement("canvas");c.width=c.height=64;const x=c.getContext("2d");const g=x.createRadialGradient(32,32,0,32,32,32);
-     g.addColorStop(0,"rgba(255,255,255,1)");g.addColorStop(0.4,"rgba(255,255,255,0.5)");g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);})();
+     x.fillStyle=g;x.beginPath();x.moveTo(32,4);x.bezierCurveTo(52,40,62,80,32,124);x.bezierCurveTo(2,80,12,40,32,4);x.fill();});
+   const softTex=solidTex(64,64,"#000",x=>{const g=x.createRadialGradient(32,32,0,32,32,32);
+     g.addColorStop(0,"rgba(255,255,255,1)");g.addColorStop(0.4,"rgba(255,255,255,0.5)");g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,64,64);});
    const tip=Y+16.3,tongues=[],smoke=[];
    for(let i=0;i<22;i++){const m=new THREE.SpriteMaterial({map:tongueTex,color:0xffffff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
      const s=new THREE.Sprite(m);s.position.set(fx,tip,fz);scene.add(s);tongues.push({s,age:i/22,life:0.55+Math.random()*0.35,ox:(Math.random()-0.5)*0.6,oz:(Math.random()-0.5)*0.6,w:1.1+Math.random()*0.7});}
    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:0xff6a1a,transparent:true,opacity:0.3,blending:THREE.AdditiveBlending,depthWrite:false}));glow.position.set(fx,tip+3,fz);glow.scale.set(9,12,1);scene.add(glow);
-   for(let i=0;i<10;i++){const m=new THREE.SpriteMaterial({map:softTex,color:0x2e2a26,transparent:true,opacity:0,depthWrite:false});const s=new THREE.Sprite(m);s.position.set(fx,tip+6,fz);scene.add(s);smoke.push({s,age:i/10,life:4+Math.random()*2});}
+   for(let i=0;i<10;i++){const m=new THREE.SpriteMaterial({alphaMap:softTex,color:0x2e2a26,transparent:true,opacity:0,depthWrite:false});const s=new THREE.Sprite(m);s.position.set(fx,tip+6,fz);scene.add(s);smoke.push({s,age:i/10,life:4+Math.random()*2});}
    // a little steel tip ring so the flame has something to sit on
    cylAt(0.7,0.55,0.5,fx,tip-0.1,fz,0x4a4c4e,10);
    flare={x:fx,z:fz,y:Y+18,tip,tongues,glow,smoke};}
@@ -774,8 +779,8 @@ if(IND){const Y=PAD.y;
   // abandoned houses along the valley road
   for(let i=0;i<10;i++){const x=-480+i*40+R(-5,5);if(Math.abs(x+20)<14)continue;addHouse(x,-170,0);}
   // drifting brown haze
-  {const c=document.createElement("canvas");c.width=c.height=128;const x=c.getContext("2d"),gr=x.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,"rgba(140,118,80,0.55)");gr.addColorStop(1,"rgba(140,118,80,0)");x.fillStyle=gr;x.fillRect(0,0,128,128);
-   const mat=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,opacity:0.22,fog:false});
+  {const mask=solidTex(128,128,"#000",x=>{const gr=x.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,"rgba(255,255,255,0.55)");gr.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=gr;x.fillRect(0,0,128,128);});
+   const mat=new THREE.SpriteMaterial({color:0x8c7650,alphaMap:mask,transparent:true,depthWrite:false,opacity:0.22,fog:false});
    for(let i=0;i<46;i++){const sp=new THREE.Sprite(mat);const sc=R(60,140);sp.scale.set(sc,sc*0.55,1);sp.position.set(START.x+R(-220,220),R(6,70),START.z+R(-220,220));scene.add(sp);haze.push({sp,vx:R(-1.2,1.2),vz:R(-1.2,1.2)});}}
   mergeColored(indParts,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}));
   mergeColored(indThin,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide}));
@@ -1113,10 +1118,11 @@ if(palms.length){const tr=[],lf=[],fc=new THREE.Color();
 /* ---------- Clouds (instanced) ---------- */
 const cloudPuffs=[];let cloudMesh;
 {for(let i=0;i<34;i++){const cx=R(-700,700),cy=R(90,140),cz=R(-700,700),n=3+Math.floor(rand()*3);for(let k=0;k<n;k++)cloudPuffs.push({x:cx+k*8-n*4,y:cy+R(-2,2),z:cz+R(-3,3),s:R(6,11),r:R(0,3)});}
-const cloudTex=[0,1,2,3].map(v=>{const c=document.createElement("canvas");c.width=256;c.height=160;const x=c.getContext("2d");const rr=mulberry32(77+v);
-  for(let i=0;i<26;i++){const px=40+rr()*176,py=60+rr()*60-Math.abs(px-128)*0.15,r=22+rr()*30;const g=x.createRadialGradient(px,py,0,px,py,r);
-    const sh=py>95?225:255;g.addColorStop(0,`rgba(${sh},${sh},${Math.min(255,sh+6)},0.95)`);g.addColorStop(0.55,`rgba(${sh},${sh},${Math.min(255,sh+6)},0.7)`);g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,Math.PI*2);x.fill();}
-  const t=new THREE.CanvasTexture(c);return new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,opacity:0.95,color:IND?0xb3aa96:0xffffff});});
+const cloudTex=[0,1,2,3].map(v=>{const rr=mulberry32(77+v),puffs=[];
+  for(let i=0;i<26;i++){const px=40+rr()*176,py=60+rr()*60-Math.abs(px-128)*0.15,r=22+rr()*30;puffs.push([px,py,r,py>95?225:255]);}
+  const paint=mask=>solidTex(256,160,mask?"#000":"#fff",x=>{for(const [px,py,r,sh] of puffs){const g=x.createRadialGradient(px,py,0,px,py,r),c=mask?"255,255,255":`${sh},${sh},${Math.min(255,sh+6)}`;
+    g.addColorStop(0,`rgba(${c},0.95)`);g.addColorStop(0.55,`rgba(${c},0.7)`);g.addColorStop(1,`rgba(${c},0)`);x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,Math.PI*2);x.fill();}});
+  return new THREE.SpriteMaterial({map:paint(false),alphaMap:paint(true),transparent:true,depthWrite:false,opacity:0.95,color:IND?0xb3aa96:0xffffff});});
 cloudMesh=cloudPuffs.map((p,i)=>{const sp=new THREE.Sprite(cloudTex[i%4]);sp.scale.set(p.s*4.2,p.s*2.6,1);scene.add(sp);return sp;});}
 const _cd=new THREE.Object3D();
 function updateClouds(t){const off=t*1.5;cloudPuffs.forEach((p,i)=>{const x=((p.x+off+700)%1400+1400)%1400-700;cloudMesh[i].position.set(x,p.y,p.z);});}
