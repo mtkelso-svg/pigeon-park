@@ -1129,6 +1129,10 @@ function updateClouds(t){const off=t*1.5;cloudPuffs.forEach((p,i)=>{const x=((p.
 function updateCloudsOld(t){const off=t*1.5;cloudPuffs.forEach((p,i)=>{let x=((p.x+off+700)%1400+1400)%1400-700;_cd.position.set(x,p.y,p.z);_cd.rotation.set(p.r,p.r*2,0);_cd.scale.setScalar(p.s);_cd.updateMatrix();cloudMesh.setMatrixAt(i,_cd.matrix);});cloudMesh.instanceMatrix.needsUpdate=true;}
 
 /* ---------- Surface queries ---------- */
+var CARS_READY=false;
+// height of a car's (or truck's) top at a spot given along = metres forward of its centre, side = metres off its centre line; -1 if not over it
+function carTop(c,a,s){if(IND){if(s<1.25&&a>2.3&&a<4.9)return 2.9;if(s<0.85&&a>-5.8&&a<2.2)return 3.45;return -1;}
+  if(s<0.89&&a>-1.25&&a<0.75)return 1.68;if(s<1.0&&Math.abs(a)<2.15)return 0.98;return -1;}
 function surfaceAt(x,z,y){
   let h=baseH(x,z),kind="ground",tree=null;
   if(h<WATER_Y){h=WATER_Y;kind="water";}
@@ -1142,7 +1146,11 @@ function surfaceAt(x,z,y){
   let cabin=null;
   if(wheel&&Math.abs(x-WHEEL.x)<25&&Math.abs(z-WHEEL.z)<2)for(const c of wheel.cabins){const top=c.position.y+1.2;
     if(Math.abs(x-c.position.x)<1.7&&Math.abs(z-c.position.z)<1.6&&y>=top-1.6&&top>h){h=top;kind="cabin";cabin=c;tree=null;}}
-  return {h,kind,tree,cabin};
+  let car=null;
+  if(CARS_READY)for(const c of cars){if(!c.active||!c.g.visible)continue;const rx=x-c.x,rz=z-c.z;if(rx*rx+rz*rz>49)continue;
+    const top=carTop(c,rx*c.fx+rz*c.fz,Math.abs(rx*c.fz-rz*c.fx));if(top<0)continue;const T=ROAD_Y+top;
+    if(y>=T-1.2&&T>h){h=T;kind="car";car=c;cabin=null;tree=null;}}
+  return {h,kind,tree,cabin,car};
 }
 function collide(p){let bonk=false,leaves=false;const fy=p.y-0.35;
   for(const o of gridAt(p.x,p.z)){
@@ -1471,7 +1479,7 @@ function makeTruck(col){const g=new THREE.Group(),paint=BM(col,{roughness:0.5,me
   for(const z of [3.8,-0.5,-3.5,-4.7])for(const x of [-1.15,1.15]){const w=mesh(new THREE.CylinderGeometry(0.5,0.5,0.4,10),tire,x,0.5,z,g);w.rotation.z=Math.PI/2;}
   for(const sx of [-0.8,0.8])mesh(new THREE.BoxGeometry(0.4,0.2,0.06),M(0xfff4c2,{emissive:0xfff0a0,emissiveIntensity:0.8}),sx,1.0,4.93,g);
   g.visible=false;scene.add(g);return g;}
-const cars=[];for(let i=0;i<12;i++)cars.push({g:IND?makeTruck(pick([0xd64f3e,0xf2c14e,0xe9e4da,0x3f7fbf,0x5d6a52])):makeCar(CAR_COLS[i%CAR_COLS.length]),half:IND?6:2.5,active:false,wait:1+i*1.2,ri:0,dir:1,u:0,speed:10,honk:0,far:0,px:null,pz:null,ox:0,oz:0,yaw:0,fx:0,fz:1,x:0,z:0});
+const cars=[];CARS_READY=true;for(let i=0;i<12;i++)cars.push({g:IND?makeTruck(pick([0xd64f3e,0xf2c14e,0xe9e4da,0x3f7fbf,0x5d6a52])):makeCar(CAR_COLS[i%CAR_COLS.length]),half:IND?6:2.5,active:false,wait:1+i*1.2,ri:0,dir:1,u:0,speed:10,honk:0,far:0,px:null,pz:null,ox:0,oz:0,yaw:0,fx:0,fz:1,x:0,z:0});
 if(IND){const pk=[0xf4f1ea,0xd64f3e,0x2f3b44,0x8a9aa8,0xf4f1ea,0x3f7fbf];for(let i=0;i<10;i++){const c=makeCar(pk[i%pk.length]);c.visible=true;c.position.set(178+(i%5)*5,ROAD_Y-0.04,236-Math.floor(i/5)*9);c.rotation.y=Math.PI;addSolid(c.position.x-1.1,c.position.x+1.1,c.position.z-2.2,c.position.z+2.2,ROAD_Y+1.65);}}
 function roadNear(r,x,z){return r.axis==="x"?Math.hypot(x-r.c,z-clamp(z,r.lo,r.hi)):Math.hypot(z-r.c,x-clamp(x,r.lo,r.hi));}
 // Junctions: where a north-south road (axis "x", runs along z) meets an east-west road (axis "z", runs along x).
@@ -1510,10 +1518,10 @@ function carStep(c,dt){if(c.pad){padStep(c,dt);return;}const r=ROADS[c.ri],nu=c.
 function updateCars(dt){const b=bird;let birds=null;
   for(const c of cars){
     if(!NPCF){
-      if(!c.active){c.wait-=dt;c.g.visible=false;if(c.wait>0)continue;birds=birds||allBirds(true);if(!carSpawn(c,birds)){c.wait=2;continue;}}
+      if(!c.active){c.wait-=dt;c.g.visible=false;if(c.wait>0)continue;birds=birds||allBirds(true);if(!carSpawn(c,birds)){c.wait=2;continue;}c.wasOn=false;}
       else{carStep(c,dt);birds=birds||allBirds(true);const [x,z]=carPos(c);
-        if(birds.every(q=>Math.abs(q.x-x)>340||Math.abs(q.z-z)>340)){c.far+=dt;if(c.far>3){c.active=false;c.pad=false;c.wait=1+Math.random()*4;c.g.visible=false;continue;}}else c.far=0;}}
-    else{if(!c.active){c.g.visible=false;c.px=null;continue;}if(c.pad){if(c.hold>0)c.hold-=dt;else c.ps=Math.min(PAD_LEN,c.ps+c.spd2*dt);}else{const r=ROADS[c.ri];c.u=clamp(c.u+c.dir*c.speed*dt,r.lo,r.hi);}}
+        if(birds.every(q=>Math.abs(q.x-x)>340||Math.abs(q.z-z)>340)){c.far+=dt;if(c.far>3){c.active=false;c.pad=false;c.wasOn=false;c.wait=1+Math.random()*4;c.g.visible=false;continue;}}else c.far=0;}}
+    else{if(!c.active){c.g.visible=false;c.px=null;c.wasOn=false;continue;}if(c.pad){if(c.hold>0)c.hold-=dt;else c.ps=Math.min(PAD_LEN,c.ps+c.spd2*dt);}else{const r=ROADS[c.ri];c.u=clamp(c.u+c.dir*c.speed*dt,r.lo,r.hi);}}
     // smooth out turns, U-turns and corrections from the room so cars swing round instead of jumping
     const [x,z,fx,fz]=carPos(c);
     if(c.px===null){c.ox=c.oz=0;c.yaw=Math.atan2(fx,fz);c.vx0=x;c.vz0=z;}else{c.ox+=c.px+c.lvx*dt-x;c.oz+=c.pz+c.lvz*dt-z;}
@@ -1521,14 +1529,18 @@ function updateCars(dt){const b=bird;let birds=null;
     const vel=c.pad?(c.hold>0?0:c.spd2):c.speed;c.px=x;c.pz=z;c.lvx=fx*vel;c.lvz=fz*vel;
     const vx=x+c.ox,vz=z+c.oz,mvx=vx-c.vx0,mvz=vz-c.vz0;c.vx0=vx;c.vz0=vz;
     if(mvx*mvx+mvz*mvz>1e-6)c.yaw+=wrapA(Math.atan2(mvx,mvz)-c.yaw)*Math.min(1,dt*9);
+    const oX=c.x,oZ=c.z,oYaw=c.yaw0??c.yaw;c.yaw0=c.yaw;
     c.x=vx;c.z=vz;c.fx=Math.sin(c.yaw);c.fz=Math.cos(c.yaw);
     c.g.position.set(vx,ROAD_Y,vz);c.g.rotation.y=c.yaw;
+    if(b.grounded&&b.kind==="car"&&b.car===c&&c.wasOn){const dy=wrapA(c.yaw-oYaw),rx=b.pos.x-oX,rz=b.pos.z-oZ,cs=Math.cos(dy),sn=Math.sin(dy);
+      b.pos.x=c.x+rx*cs+rz*sn;b.pos.z=c.z-rx*sn+rz*cs;b.yaw+=dy;if(dt>0)b.bank=clamp(b.bank-dy/dt*0.12,-0.45,0.45);}
+    c.wasOn=true;
     c.g.visible=Math.abs(vx-b.pos.x)<300&&Math.abs(vz-b.pos.z)<300;
-    if(!running||b.dazed>0)continue;
+    if(!running||b.dazed>0||(b.grounded&&b.kind==="car"))continue;
     const FX=c.fx,FZ=c.fz,rx=b.pos.x-vx,rz=b.pos.z-vz,along=rx*FX+rz*FZ,side=Math.abs(rx*FZ-rz*FX),low=b.pos.y-0.35<ROAD_Y+1.9;
     c.honk-=dt;
     if(low&&along>c.half-0.5&&along<c.half+18&&side<2.4&&c.honk<=0){c.honk=2.5;sfx.honk(Math.hypot(rx,rz));}
-    if(low&&Math.abs(along)<c.half&&side<1.4){if(damage(IND?"Hit by a truck!":"Hit by a car!")){crash();b.grounded=false;b.vy=7;b.speed=Math.max(b.speed,9);b.yaw=c.yaw+(Math.random()-0.5)*0.8;b.pos.y=Math.max(b.pos.y,ROAD_Y+1.2);}}
+    if(Math.abs(along)<c.half&&side<1.4&&b.pos.y-0.35<ROAD_Y+Math.max(carTop(c,along,Math.min(side,0.84)),IND?2.2:0.98)-0.3){if(damage(IND?"Hit by a truck!":"Hit by a car!")){crash();b.grounded=false;b.vy=7;b.speed=Math.max(b.speed,9);b.yaw=c.yaw+(Math.random()-0.5)*0.8;b.pos.y=Math.max(b.pos.y,ROAD_Y+1.2);}}
   }
 }
 
@@ -1749,6 +1761,7 @@ function nestMesh(nest,ownSp){let nestEggs=[],nestChicks=[];
 buildNest();
 function nestDone(){return nest&&nest.count>=NEST_MAX;}
 function tryStartNest(){const b=bird;if(!running||!b.grounded||!b.carrying||nest||b.kind==="water"||b.dazed>0)return;
+  if(b.kind==="car"){hintOnce("carnest","You can't build a nest on a moving car!");return;}
   nest=b.kind==="tree"&&b.tree?{x:b.tree.x,y:b.tree.top-0.25,z:b.tree.z,count:1}:{x:b.pos.x,y:b.pos.y-0.35,z:b.pos.z,count:1};
   b.pos.set(nest.x,nest.y+0.35,nest.z);b.kind="nest";b.carrying=false;buildNest();sfx.build();toast("Nest started! 1 of "+NEST_MAX);renderNest();}
 function checkStickPickup(){const b=bird;if(b.kind!=="tree"||!b.tree||b.carrying||b.dazed>0)return;
@@ -1990,7 +2003,7 @@ function drawCompass(c){const m=MS/2;c.save();c.translate(m,m);
 /* ---------- Bird update ---------- */
 function takeoff(){bird.grounded=false;bird.vy=Math.max(3.4,eff().flap*0.95);bird.speed=Math.max(bird.speed,2.5);bird.launch=0.5;bird.airT=0;bird.pitch=0.3;bird.flapCd=SP.flapCd;bird.flapT=0.35;sfx.flap();
   if(isTouch()&&!store.get("tipLand")){store.set("tipLand",1);setTimeout(()=>toast("To land, pull the stick down as you get close. You'll settle onto roofs and branches",3600),900);}}
-function land(s){const b=bird;b.grounded=true;b.vy=0;b.speed=Math.min(b.speed*0.15,2);b.pos.y=s.h+0.35;b.kind=s.kind;b.tree=s.tree;b.cabin=s.cabin;if(b.tumble>0.35)b.tumble=0.35;
+function land(s){const b=bird;b.grounded=true;b.vy=0;b.speed=Math.min(b.speed*0.15,2);b.pos.y=s.h+0.35;b.kind=s.kind;b.tree=s.tree;b.cabin=s.cabin;b.car=s.car;if(b.tumble>0.35)b.tumble=0.35;
   if(s.kind==="water"){addRipple(b.pos.x,b.pos.z,s.h);sfx.splash();
     const tox=polluted(b.pos.x,b.pos.z);
     if(SP.water&&tox&&b.dazed<=0)damage("Toxic water! -1 health");
@@ -2007,6 +2020,10 @@ function updateBird(dt){
   if(b.tumble>0){b.tumble-=dt;inp={turn:0,fwd:0,flap:false};}
   for(const t of trees)if(t.stickCd>0)t.stickCd-=dt;
   if(b.dazed>0)inp={turn:0,fwd:0,flap:false};
+  const riding=b.grounded&&b.kind==="car";
+  if(riding){if(!(b.surfT>0)){b.surfT=0;if(!store.get("tipSurf")){store.set("tipSurf",1);toast((IND?"Truck":"Car")+" surfing! Hang on…",2200);}}b.surfT+=dt;}
+  else if(b.surfT>0){const st=b.surfT,best=+store.get("surfBest")||0;b.surfT=0;
+    if(st>4){if(st>best){store.set("surfBest",st);toast("New surfing record: "+st.toFixed(1)+" s!",2600);sfx.hatch&&sfx.hatch();}else toast("Rode for "+st.toFixed(1)+" s (best "+best.toFixed(1)+" s)",2200);}}
   if(b.grounded){
     if(b.dazed>0){b.dazed-=dt;b.speed=0;if(b.dazed<=0){b.health=2;b.invuln=1.5;renderHealth();toast("Feeling better. Find a snack!",2200);}}
     b.yaw+=inp.turn*2.6*dt;
@@ -2017,7 +2034,7 @@ function updateBird(dt){
     collide(b.pos);
     const s=surfaceAt(b.pos.x,b.pos.z,foot+0.6);
     if(s.h<foot-0.9){b.grounded=false;b.speed=Math.max(6,b.speed);b.vy=0;}
-    else{const was=b.tree;b.pos.y=s.h+0.35;b.kind=s.kind;b.tree=s.tree;b.cabin=s.cabin;if(Math.abs(b.speed)>0.2&&b.tree!==was)checkStickPickup();if(Math.abs(b.speed)>0.1)checkNestDelivery();}
+    else{const was=b.tree;b.pos.y=s.h+0.35;b.kind=s.kind;b.tree=s.tree;b.cabin=s.cabin;b.car=s.car;if(Math.abs(b.speed)>0.2&&b.tree!==was)checkStickPickup();if(Math.abs(b.speed)>0.1)checkNestDelivery();}
     b.walkPhase+=Math.abs(b.speed)*dt*6;
     if(inp.flap&&b.flapCd<=0&&b.dazed<=0)takeoff();
   }else{
@@ -2186,7 +2203,7 @@ function drawTag(s,name,color,vs){const cv=s.userData.cv,c=cv.getContext("2d");c
 
 if(ROOM)NET=(()=>{
   const others=new Map();let ws=null,idleT=0,myId=0,joined=false,room=null,sendT=0,tries=0,lastSent="",flapSeq=0,closing=false,helloSent=false;
-  const KINDS=["ground","water","nest","roof","tree","cabin"];
+  const KINDS=["ground","water","nest","roof","tree","cabin","car"];
   $("#flock").hidden=false;$("#roomBox").hidden=false;$("#roomActs").hidden=true;$("#flockTtl").textContent="Your flock";
   $("#roomCode").textContent=ROOM;$("#roomLink").value=location.origin+location.pathname+"?room="+ROOM;
   $("#roomWorld").textContent=({town:"Town",beach:"Beach",industry:"Industrial"})[WORLD]+" world";
